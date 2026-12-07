@@ -44,11 +44,14 @@ test.describe('INDIABIZZ Customer & Seller Web Ecosystem', () => {
     expect(json.developer).toBe('Code & Construct');
   });
 
-  test('rejects unauthenticated order creation and payment settings updates', async ({ request }) => {
+  test('rejects unauthenticated order creation, expire-overdue, and payment settings updates', async ({ request }) => {
     const orderRes = await request.post('/api/orders', {
       data: { idempotencyKey: 'test-unauth-1234', items: [], shippingAddress: {} },
     });
     expect(orderRes.status()).toBe(401);
+
+    const expireRes = await request.post('/api/seller/expire-overdue');
+    expect(expireRes.status()).toBe(401);
 
     const settingsRes = await request.patch('/api/seller/settings', {
       data: { target: 'payment', data: { upi_id: 'attacker@upi' } },

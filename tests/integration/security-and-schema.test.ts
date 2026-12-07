@@ -115,4 +115,10 @@ describe('Database Schema & Security Static Verification', () => {
 
     checkDirs.forEach(scan);
   });
+
+  it('has zero cron jobs configured in Vercel config or API routes', () => {
+    const vercelJson = JSON.parse(readRel('apps/web/vercel.json'));
+    expect(vercelJson.crons).toBeUndefined();
+    expect(fs.existsSync(path.join(ROOT, 'apps/web/src/app/api/cron'))).toBe(false);
+  });
 });

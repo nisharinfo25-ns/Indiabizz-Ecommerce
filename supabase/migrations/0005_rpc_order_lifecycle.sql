@@ -1164,7 +1164,7 @@ BEGIN
 END;
 $$;
 
--- 13. Safe Payment Expiry Cron Function (NEVER expires orders with submitted payment proof)
+-- 13. Safe Event-Driven Payment Expiry RPC (NEVER expires orders with submitted payment proof)
 CREATE OR REPLACE FUNCTION public.expire_unpaid_requests()
 RETURNS integer
 LANGUAGE plpgsql
@@ -1175,6 +1175,10 @@ DECLARE
   v_req RECORD;
   v_count integer := 0;
 BEGIN
+  IF auth.role() <> 'service_role' AND NOT public.is_active_seller() THEN
+    RAISE EXCEPTION 'UNAUTHORIZED_SELLER';
+  END IF;
+
   FOR v_req IN
     SELECT pr.id, pr.order_id
     FROM public.payment_requests pr

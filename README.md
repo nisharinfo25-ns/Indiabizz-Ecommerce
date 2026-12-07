@@ -4,8 +4,8 @@
 
 INDIABIZZ is a complete, independent, single-vendor B2C multi-category e-commerce ecosystem built on a unified Supabase PostgreSQL backend with three synchronized interfaces:
 
-1. **Customer Shopping Website** (`apps/web/customer`, e.g. `https://indiabizz.in`)
-2. **Seller Web Administration Portal** (`apps/web/seller`, e.g. `https://seller.indiabizz.in`)
+1. **Customer Shopping Website** (`apps/web/customer`, default `/` route)
+2. **Seller Web Administration Portal** (`apps/web/seller`, `/seller/login` & `/seller/dashboard` — works directly on the default Vercel URL or an optional seller subdomain)
 3. **Seller Android Mobile Application** (`apps/seller-mobile`, package `com.codeandconstruct.indiabizz.seller`)
 
 ---
@@ -77,19 +77,24 @@ The primary identity uses the exact supplied `logo.jpeg` across all web headers,
    ```
 2. **Configure environment variables**:
    Copy `.env.example` to `.env.local`, `apps/web/.env.local`, and `apps/seller-mobile/.env`, filling in your dedicated Supabase project keys.
-3. **Apply Supabase SQL migrations** in order (`0001` through `0006` in `supabase/migrations/`).
+3. **Apply Supabase SQL migrations** in order (`0001` through `0006` in `supabase/migrations/`, or run `supabase/ALL_MIGRATIONS_COMBINED.sql` once in Supabase SQL Editor).
 4. **Provision the initial Seller Admin account**:
    ```bash
    INITIAL_SELLER_EMAIL=admin@yourdomain.in INITIAL_SELLER_PASSWORD="StrongPassword123!" \
    NEXT_PUBLIC_SUPABASE_URL=... SUPABASE_SERVICE_ROLE_KEY=... \
    node scripts/provision-seller.mjs
    ```
-5. **Build shared packages & run web app**:
+5. **Verify dummy order workflow end-to-end & clean up test data**:
+   ```bash
+   NEXT_PUBLIC_SUPABASE_URL=... NEXT_PUBLIC_SUPABASE_ANON_KEY=... SUPABASE_SERVICE_ROLE_KEY=... \
+   node scripts/verify-dummy-orders.mjs
+   ```
+6. **Build shared packages & run web app**:
    ```bash
    npm run build:packages
    npm run dev:web
    ```
-6. **Run Seller Android App locally**:
+7. **Run Seller Android App locally**:
    ```bash
    npm run dev:mobile
    ```

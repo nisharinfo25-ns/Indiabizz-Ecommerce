@@ -1,21 +1,19 @@
 import { NextRequest, NextResponse } from 'next/server';
 import { createServerClient, type CookieOptions } from '@supabase/ssr';
 
-const SELLER_HOST_CONFIG = (process.env.NEXT_PUBLIC_SELLER_DOMAIN || 'seller.indiabizz.in').toLowerCase();
-
-function isSellerHost(hostHeader: string | null): boolean {
+function isSellerSubdomain(hostHeader: string | null): boolean {
   const surface = process.env.APP_SURFACE || 'all';
   if (surface === 'seller') return true;
   if (surface === 'customer') return false;
   if (!hostHeader) return false;
+  const sellerDomain = process.env.NEXT_PUBLIC_SELLER_DOMAIN?.toLowerCase();
   const host = hostHeader.split(':')[0]?.toLowerCase() ?? '';
-  return host === SELLER_HOST_CONFIG || host.startsWith('seller.');
+  return Boolean((sellerDomain && host === sellerDomain) || host.startsWith('seller.'));
 }
 
 export async function middleware(request: NextRequest) {
   const { pathname } = request.nextUrl;
 
-  // Skip static assets
   if (
     pathname.startsWith('/_next') ||
     pathname.startsWith('/brand') ||
@@ -26,18 +24,12 @@ export async function middleware(request: NextRequest) {
   }
 
   const host = request.headers.get('host');
-  const sellerHost = isSellerHost(host);
+  const sellerSubdomain = isSellerSubdomain(host);
   const surface = process.env.APP_SURFACE || 'all';
 
-  // Strict customer/seller hostname isolation:
-  // On customer production domain or APP_SURFACE=customer, block /seller paths completely.
-  if (!sellerHost && pathname.startsWith('/seller')) {
-    const allowLocalPreview =
-      surface === 'all' &&
-      (host?.startsWith('localhost') || host?.startsWith('127.0.0.1'));
-    if (!allowLocalPreview) {
-      return NextResponse.rewrite(new URL('/not-found', request.url));
-    }
+  // If explicitly deployed as customer-only surface, hide /seller routes
+  if (surface === 'customer' && pathname.startsWith('/seller')) {
+    return NextResponse.rewrite(new URL('/not-found', request.url));
   }
 
   // Refresh Supabase SSR session cookie
@@ -65,8 +57,10 @@ export async function middleware(request: NextRequest) {
     await supabase.auth.getUser();
   }
 
-  // Hostname-based rewrite for seller subdomain (e.g. seller.indiabizz.in/dashboard -> /seller/dashboard)
-  if (sellerHost && !pathname.startsWith('/seller')) {
+  // On standard Vercel URL (*.vercel.app) or localhost:
+  // Customer routes stay at /..., and Seller Administration Portal is accessed at /seller/login & /seller/dashboard.
+  // If an optional seller.* subdomain is ever used, rewrite /... -> /seller/... transparently.
+  if (sellerSubdomain && !pathname.startsWith('/seller')) {
     const targetPath = pathname === '/' ? '/seller/dashboard' : `/seller${pathname}`;
     const url = request.nextUrl.clone();
     url.pathname = targetPath;

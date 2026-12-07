@@ -21,6 +21,8 @@ function SellerOrdersInner() {
 
   async function load() {
     setLoading(true);
+    // Event-driven expiry check on overdue unpaid payment requests (no cron job required)
+    await fetch('/api/seller/expire-overdue', { method: 'POST' }).catch(() => undefined);
     const client = new IndiabizzApiClient(getBrowserSupabaseClient());
     const res = await client.listOrders({
       page,
