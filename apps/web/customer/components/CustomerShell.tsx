@@ -1,0 +1,268 @@
+'use client';
+
+import Link from 'next/link';
+import { usePathname, useRouter } from 'next/navigation';
+import { useEffect, useState } from 'react';
+import {
+  Bell,
+  Heart,
+  Home,
+  LayoutGrid,
+  Package,
+  Search,
+  ShoppingCart,
+  User,
+} from 'lucide-react';
+import { getBrowserSupabaseClient, isSupabaseConfigured } from '@/lib/supabase/browser';
+
+interface StoreFooterInfo {
+  business_name?: string;
+  business_address?: string;
+  contact_phone?: string;
+  support_email?: string;
+}
+
+export function CustomerShell({
+  children,
+  storeInfo,
+}: {
+  children: React.ReactNode;
+  storeInfo?: StoreFooterInfo | null;
+}) {
+  const pathname = usePathname();
+  const router = useRouter();
+  const [searchQuery, setSearchQuery] = useState('');
+  const [cartCount, setCartCount] = useState(0);
+  const [unreadNotifications, setUnreadNotifications] = useState(0);
+  const [isLoggedIn, setIsLoggedIn] = useState(false);
+
+  useEffect(() => {
+    if (!isSupabaseConfigured()) return;
+    const supabase = getBrowserSupabaseClient();
+
+    async function loadHeaderCounts() {
+      const {
+        data: { user },
+      } = await supabase.auth.getUser();
+      setIsLoggedIn(Boolean(user));
+      if (!user) {
+        setCartCount(0);
+        setUnreadNotifications(0);
+        return;
+      }
+
+      const [{ data: cart }, { count: notifCount }] = await Promise.all([
+        supabase.from('carts').select('id, cart_items(quantity)').eq('user_id', user.id).maybeSingle(),
+        supabase
+          .from('notifications')
+          .select('*', { count: 'exact', head: true })
+          .eq('recipient_role', 'customer')
+          .eq('recipient_user_id', user.id)
+          .eq('is_read', false),
+      ]);
+
+      const items = (cart as { cart_items?: Array<{ quantity: number }> } | null)?.cart_items ?? [];
+      setCartCount(items.reduce((sum, i) => sum + i.quantity, 0));
+      setUnreadNotifications(notifCount ?? 0);
+    }
+
+    void loadHeaderCounts();
+    const { data: sub } = supabase.auth.onAuthStateChange(() => {
+      void loadHeaderCounts();
+    });
+    const handler = () => void loadHeaderCounts();
+    window.addEventListener('indiabizz:cart-updated', handler);
+    return () => {
+      sub.subscription.unsubscribe();
+      window.removeEventListener('indiabizz:cart-updated', handler);
+    };
+  }, [pathname]);
+
+  function handleSearchSubmit(e: React.FormEvent) {
+    e.preventDefault();
+    const q = searchQuery.trim();
+    if (!q) {
+      router.push('/products');
+      return;
+    }
+    router.push(`/search?q=${encodeURIComponent(q)}`);
+  }
+
+  return (
+    <div className="flex min-h-screen flex-col bg-ibz-bg text-ibz-text">
+      {/* Header */}
+      <header className="sticky top-0 z-40 border-b border-ibz-border bg-ibz-secondary/95 backdrop-blur">
+        <div className="mx-auto flex max-w-7xl items-center justify-between gap-3 px-4 py-3">
+          <Link href="/" className="flex shrink-0 items-center gap-2" aria-label="INDIABIZZ Home">
+            <img
+              src="/brand/logo.png"
+              alt="INDIABIZZ"
+              className="h-9 w-auto object-contain sm:h-10"
+            />
+          </Link>
+
+          <form onSubmit={handleSearchSubmit} className="hidden max-w-md flex-1 md:flex">
+            <div className="relative w-full">
+              <Search className="pointer-events-none absolute left-3 top-1/2 h-4 w-4 -translate-y-1/2 text-ibz-muted" />
+              <input
+                type="search"
+                value={searchQuery}
+                onChange={(e) => setSearchQuery(e.target.value)}
+                placeholder="Search products, brands, categories..."
+                aria-label="Search products"
+                className="w-full rounded-lg border border-ibz-border bg-ibz-card py-2 pl-9 pr-4 text-sm text-white placeholder:text-ibz-muted focus:border-ibz-gold focus:outline-none"
+              />
+            </div>
+          </form>
+
+          <nav className="flex items-center gap-2 sm:gap-4" aria-label="Customer Navigation">
+            <Link
+              href="/categories"
+              className="hidden text-sm font-medium text-ibz-muted hover:text-ibz-gold lg:inline-block"
+            >
+              Categories
+            </Link>
+            <Link
+              href="/products"
+              className="hidden text-sm font-medium text-ibz-muted hover:text-ibz-gold lg:inline-block"
+            >
+              Shop
+            </Link>
+            <Link
+              href="/wishlist"
+              aria-label="Wishlist"
+              className="rounded-lg border border-ibz-border bg-ibz-card p-2 text-ibz-muted hover:border-ibz-gold hover:text-ibz-gold"
+            >
+              <Heart className="h-4 w-4" />
+            </Link>
+            <Link
+              href="/notifications"
+              aria-label="Notifications"
+              className="relative rounded-lg border border-ibz-border bg-ibz-card p-2 text-ibz-muted hover:border-ibz-gold hover:text-ibz-gold"
+            >
+              <Bell className="h-4 w-4" />
+              {unreadNotifications > 0 && (
+                <span className="absolute -right-1 -top-1 flex h-4 min-w-4 items-center justify-center rounded-full bg-ibz-gold px-1 text-[10px] font-bold text-black">
+                  {unreadNotifications > 99 ? '99+' : unreadNotifications}
+                </span>
+              )}
+            </Link>
+            <Link
+              href="/cart"
+              aria-label="Shopping Cart"
+              className="relative rounded-lg border border-ibz-border bg-ibz-card p-2 text-ibz-muted hover:border-ibz-gold hover:text-ibz-gold"
+            >
+              <ShoppingCart className="h-4 w-4" />
+              {cartCount > 0 && (
+                <span className="absolute -right-1 -top-1 flex h-4 min-w-4 items-center justify-center rounded-full bg-ibz-gold px-1 text-[10px] font-bold text-black">
+                  {cartCount > 99 ? '99+' : cartCount}
+                </span>
+              )}
+            </Link>
+            <Link
+              href={isLoggedIn ? '/orders' : '/login'}
+              className="hidden rounded-lg border border-ibz-gold/40 bg-ibz-gold px-3 py-1.5 text-xs font-semibold text-black hover:bg-ibz-gold-light sm:inline-block"
+            >
+              {isLoggedIn ? 'My Orders' : 'Sign In'}
+            </Link>
+          </nav>
+        </div>
+
+        {/* Mobile Search Bar */}
+        <div className="border-t border-ibz-border/60 px-4 py-2 md:hidden">
+          <form onSubmit={handleSearchSubmit} className="relative">
+            <Search className="pointer-events-none absolute left-3 top-1/2 h-4 w-4 -translate-y-1/2 text-ibz-muted" />
+            <input
+              type="search"
+              value={searchQuery}
+              onChange={(e) => setSearchQuery(e.target.value)}
+              placeholder="Search products, brands..."
+              aria-label="Search products mobile"
+              className="w-full rounded-lg border border-ibz-border bg-ibz-card py-1.5 pl-9 pr-3 text-sm text-white placeholder:text-ibz-muted focus:border-ibz-gold focus:outline-none"
+            />
+          </form>
+        </div>
+      </header>
+
+      {/* Main Content */}
+      <main className="mx-auto w-full max-w-7xl flex-1 px-4 py-6 pb-24 md:pb-10">{children}</main>
+
+      {/* Footer */}
+      <footer className="border-t border-ibz-border bg-ibz-secondary pb-20 md:pb-8">
+        <div className="mx-auto grid max-w-7xl gap-8 px-4 py-10 sm:grid-cols-2 lg:grid-cols-4">
+          <div>
+            <img src="/brand/logo.png" alt="INDIABIZZ" className="h-10 w-auto object-contain" />
+            <p className="mt-3 text-sm text-ibz-muted">
+              Official direct-to-consumer store. Verified quality, transparent manual UPI verification, and reliable dispatch.
+            </p>
+          </div>
+          <div>
+            <h3 className="text-sm font-semibold uppercase tracking-wider text-ibz-gold">Shop</h3>
+            <ul className="mt-3 space-y-2 text-sm text-ibz-muted">
+              <li><Link href="/products" className="hover:text-white">All Products</Link></li>
+              <li><Link href="/categories" className="hover:text-white">Categories</Link></li>
+              <li><Link href="/wishlist" className="hover:text-white">Wishlist</Link></li>
+              <li><Link href="/cart" className="hover:text-white">Shopping Cart</Link></li>
+            </ul>
+          </div>
+          <div>
+            <h3 className="text-sm font-semibold uppercase tracking-wider text-ibz-gold">Customer Care</h3>
+            <ul className="mt-3 space-y-2 text-sm text-ibz-muted">
+              <li><Link href="/orders" className="hover:text-white">My Orders</Link></li>
+              <li><Link href="/account/profile" className="hover:text-white">My Profile</Link></li>
+              <li><Link href="/account/addresses" className="hover:text-white">Saved Addresses</Link></li>
+              <li><Link href="/support" className="hover:text-white">Contact &amp; Support</Link></li>
+              <li><Link href="/policies" className="hover:text-white">Business Policies</Link></li>
+            </ul>
+          </div>
+          <div>
+            <h3 className="text-sm font-semibold uppercase tracking-wider text-ibz-gold">Contact</h3>
+            <div className="mt-3 space-y-1.5 text-sm text-ibz-muted">
+              <p className="font-medium text-white">{storeInfo?.business_name || 'INDIABIZZ'}</p>
+              {storeInfo?.business_address && <p>{storeInfo.business_address}</p>}
+              {storeInfo?.contact_phone && <p>Phone: {storeInfo.contact_phone}</p>}
+              {storeInfo?.support_email && <p>Email: {storeInfo.support_email}</p>}
+            </div>
+          </div>
+        </div>
+        <div className="border-t border-ibz-border px-4 py-4 text-center text-xs text-ibz-muted">
+          &copy; {new Date().getFullYear()} INDIABIZZ. Developed by <span className="text-ibz-gold">Code &amp; Construct</span>.
+        </div>
+      </footer>
+
+      {/* Mobile Bottom Navigation (Home, Categories, Cart, My Orders, Account) */}
+      <nav
+        aria-label="Mobile Bottom Navigation"
+        className="fixed bottom-0 left-0 right-0 z-40 grid grid-cols-5 border-t border-ibz-border bg-ibz-secondary/95 backdrop-blur md:hidden"
+      >
+        {[
+          { href: '/', label: 'Home', icon: Home },
+          { href: '/categories', label: 'Categories', icon: LayoutGrid },
+          { href: '/cart', label: 'Cart', icon: ShoppingCart, badge: cartCount },
+          { href: '/orders', label: 'My Orders', icon: Package },
+          { href: isLoggedIn ? '/account/profile' : '/login', label: 'Account', icon: User },
+        ].map((item) => {
+          const Icon = item.icon;
+          const active = pathname === item.href || (item.href !== '/' && pathname.startsWith(item.href));
+          return (
+            <Link
+              key={item.href}
+              href={item.href}
+              className={`relative flex flex-col items-center justify-center py-2 text-[11px] font-medium ${
+                active ? 'text-ibz-gold' : 'text-ibz-muted'
+              }`}
+            >
+              <Icon className="h-5 w-5" />
+              <span className="mt-0.5">{item.label}</span>
+              {item.badge && item.badge > 0 ? (
+                <span className="absolute right-3 top-1 flex h-4 min-w-4 items-center justify-center rounded-full bg-ibz-gold px-1 text-[10px] font-bold text-black">
+                  {item.badge}
+                </span>
+              ) : null}
+            </Link>
+          );
+        })}
+      </nav>
+    </div>
+  );
+}

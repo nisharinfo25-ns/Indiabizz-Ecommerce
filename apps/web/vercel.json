@@ -1,0 +1,11 @@
+{
+  "framework": "nextjs",
+  "buildCommand": "cd ../.. && npm run build:web",
+  "outputDirectory": ".next",
+  "crons": [
+    {
+      "path": "/api/cron/expire-payments",
+      "schedule": "0 * * * *"
+    }
+  ]
+}

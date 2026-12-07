@@ -1,0 +1,38 @@
+# Dependencies
+node_modules/
+.pnp
+.pnp.js
+
+# Builds & caches
+.next/
+out/
+dist/
+build/
+.turbo/
+.expo/
+*.tsbuildinfo
+
+# Environment & secrets
+.env
+.env.local
+.env.*.local
+*.keystore
+*.jks
+*.p12
+google-services.json
+
+# Android native generated build artifacts (keep releases/ outputs tracked or separate as desired)
+apps/seller-mobile/android/app/build/
+apps/seller-mobile/android/.gradle/
+apps/seller-mobile/android/local.properties
+
+# Tests & logs
+playwright-report/
+test-results/
+coverage/
+*.log
+npm-debug.log*
+
+# OS
+.DS_Store
+Thumbs.db

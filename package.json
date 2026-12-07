@@ -1,0 +1,37 @@
+{
+  "name": "indiabizz-ecommerce",
+  "version": "1.0.0",
+  "private": true,
+  "description": "INDIABIZZ B2C Multi-Category E-Commerce Ecosystem by Code & Construct",
+  "workspaces": [
+    "packages/*",
+    "apps/web",
+    "apps/seller-mobile"
+  ],
+  "scripts": {
+    "build:packages": "npm run build --workspace=@indiabizz/shared-types && npm run build --workspace=@indiabizz/validation && npm run build --workspace=@indiabizz/business-logic && npm run build --workspace=@indiabizz/api-client",
+    "dev:web": "npm run dev --workspace=@indiabizz/web",
+    "build:web": "npm run build:packages && npm run build --workspace=@indiabizz/web",
+    "start:web": "npm run start --workspace=@indiabizz/web",
+    "dev:mobile": "npm run start --workspace=@indiabizz/seller-mobile",
+    "typecheck": "npm run typecheck --workspaces --if-present",
+    "lint": "npm run lint --workspaces --if-present",
+    "test:unit": "vitest run tests/unit",
+    "test:integration": "vitest run tests/integration",
+    "test:e2e": "playwright test",
+    "test": "npm run test:unit && npm run test:integration"
+  },
+  "devDependencies": {
+    "@playwright/test": "^1.52.0",
+    "typescript": "^5.8.3",
+    "vitest": "^3.1.1"
+  },
+  "overrides": {
+    "@types/react": "19.0.14",
+    "@types/react-dom": "19.0.4"
+  },
+  "engines": {
+    "node": ">=20.0.0",
+    "npm": ">=10.0.0"
+  }
+}
