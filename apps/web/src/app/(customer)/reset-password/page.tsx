@@ -2,7 +2,7 @@
 
 import { useRouter } from 'next/navigation';
 import { useState } from 'react';
-import { getBrowserSupabaseClient } from '@/lib/supabase/browser';
+import { formatAuthClientError, getBrowserSupabaseClient } from '@/lib/supabase/browser';
 
 export default function ResetPasswordPage() {
   const router = useRouter();
@@ -26,7 +26,7 @@ export default function ResetPasswordPage() {
       setMsg('Password updated successfully. Redirecting to login...');
       setTimeout(() => router.push('/login'), 1500);
     } catch (e2) {
-      setErr(e2 instanceof Error ? e2.message : 'Unable to reset password.');
+      setErr(formatAuthClientError(e2, 'Unable to reset password.'));
     } finally {
       setBusy(false);
     }

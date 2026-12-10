@@ -1,5 +1,6 @@
 import { NextRequest, NextResponse } from 'next/server';
 import { createServerClient, type CookieOptions } from '@supabase/ssr';
+import { readServerSupabaseEnv, SUPABASE_COOKIE_OPTIONS } from '@/lib/supabase/config';
 
 function isSellerSubdomain(hostHeader: string | null): boolean {
   const surface = process.env.APP_SURFACE || 'all';
@@ -34,11 +35,11 @@ export async function middleware(request: NextRequest) {
 
   // Refresh Supabase SSR session cookie
   let response = NextResponse.next({ request });
-  const supabaseUrl = process.env.NEXT_PUBLIC_SUPABASE_URL;
-  const supabaseAnonKey = process.env.NEXT_PUBLIC_SUPABASE_ANON_KEY;
+  const { url: supabaseUrl, anonKey: supabaseAnonKey, isConfigured } = readServerSupabaseEnv();
 
-  if (supabaseUrl && supabaseAnonKey && !supabaseUrl.includes('your-project-ref')) {
+  if (isConfigured) {
     const supabase = createServerClient(supabaseUrl, supabaseAnonKey, {
+      cookieOptions: SUPABASE_COOKIE_OPTIONS,
       cookies: {
         getAll() {
           return request.cookies.getAll();

@@ -3,7 +3,7 @@
 import Link from 'next/link';
 import { useState } from 'react';
 import { registerCustomerSchema } from '@indiabizz/validation';
-import { getBrowserSupabaseClient } from '@/lib/supabase/browser';
+import { formatAuthClientError, getBrowserSupabaseClient } from '@/lib/supabase/browser';
 
 export default function CustomerRegisterPage() {
   const [fullName, setFullName] = useState('');
@@ -48,7 +48,7 @@ export default function CustomerRegisterPage() {
       if (signErr) throw signErr;
       setSuccess('Account created! Check your email inbox to verify your address, or sign in directly if verification is disabled.');
     } catch (err) {
-      setError(err instanceof Error ? err.message : 'Registration failed.');
+      setError(formatAuthClientError(err, 'Registration failed.'));
     } finally {
       setBusy(false);
     }

@@ -2,7 +2,7 @@
 
 import Link from 'next/link';
 import { useState } from 'react';
-import { getBrowserSupabaseClient } from '@/lib/supabase/browser';
+import { formatAuthClientError, getBrowserSupabaseClient } from '@/lib/supabase/browser';
 
 export default function ForgotPasswordPage() {
   const [email, setEmail] = useState('');
@@ -23,7 +23,7 @@ export default function ForgotPasswordPage() {
       if (error) throw error;
       setMsg('Password reset instructions have been sent if an account exists for this email.');
     } catch (e2) {
-      setErr(e2 instanceof Error ? e2.message : 'Unable to send reset link.');
+      setErr(formatAuthClientError(e2, 'Unable to send reset link.'));
     } finally {
       setBusy(false);
     }

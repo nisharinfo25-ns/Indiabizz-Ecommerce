@@ -7,7 +7,7 @@ import { IndiabizzApiClient } from '@indiabizz/api-client';
 import { loginSchema } from '@indiabizz/validation';
 import { sanitizeInternalRedirect } from '@indiabizz/business-logic';
 import { mergeGuestCartToDatabase } from '@customer/lib/guest-cart';
-import { getBrowserSupabaseClient } from '@/lib/supabase/browser';
+import { formatAuthClientError, getBrowserSupabaseClient } from '@/lib/supabase/browser';
 
 function UnifiedLoginInner() {
   const router = useRouter();
@@ -59,14 +59,18 @@ function UnifiedLoginInner() {
       }
 
       if (me.userId) {
-        await mergeGuestCartToDatabase(supabase, me.userId);
+        try {
+          await mergeGuestCartToDatabase(supabase, me.userId);
+        } catch {
+          // Guest cart merge failures should not block customer sign-in.
+        }
       }
 
       const customerTarget = nextPath.startsWith('/seller') ? '/' : nextPath;
       router.replace(customerTarget);
       router.refresh();
     } catch (err) {
-      setError(err instanceof Error ? err.message : 'Unable to sign in.');
+      setError(formatAuthClientError(err, 'Unable to sign in.'));
     } finally {
       setBusy(false);
     }
@@ -90,7 +94,7 @@ function UnifiedLoginInner() {
       router.replace('/seller/dashboard');
       router.refresh();
     } catch (err) {
-      setError(err instanceof Error ? err.message : 'Invalid authenticator code.');
+      setError(formatAuthClientError(err, 'Invalid authenticator code.'));
     } finally {
       setBusy(false);
     }

@@ -1,20 +1,16 @@
 import { createServerClient, type CookieOptions } from '@supabase/ssr';
 import { createClient, type SupabaseClient } from '@supabase/supabase-js';
 import { cookies, headers } from 'next/headers';
+import { readServerSupabaseEnv, SUPABASE_COOKIE_OPTIONS } from './config';
 
 export function isServerSupabaseConfigured(): boolean {
-  return Boolean(
-    process.env.NEXT_PUBLIC_SUPABASE_URL &&
-      process.env.NEXT_PUBLIC_SUPABASE_ANON_KEY &&
-      !process.env.NEXT_PUBLIC_SUPABASE_URL.includes('your-project-ref')
-  );
+  return readServerSupabaseEnv().isConfigured;
 }
 
 export async function getServerSupabaseClient(): Promise<SupabaseClient> {
-  const url = process.env.NEXT_PUBLIC_SUPABASE_URL || 'https://placeholder.supabase.co';
-  const anonKey = process.env.NEXT_PUBLIC_SUPABASE_ANON_KEY || 'placeholder-anon-key';
+  const { url, anonKey } = readServerSupabaseEnv();
 
-  // Support Bearer JWT from Seller Android App API requests
+  // Support Bearer JWT from authorized API clients
   const hdrs = await headers();
   const authHeader = hdrs.get('authorization');
   if (authHeader?.toLowerCase().startsWith('bearer ')) {
@@ -29,6 +25,7 @@ export async function getServerSupabaseClient(): Promise<SupabaseClient> {
 
   const cookieStore = await cookies();
   return createServerClient(url, anonKey, {
+    cookieOptions: SUPABASE_COOKIE_OPTIONS,
     cookies: {
       getAll() {
         return cookieStore.getAll();
@@ -50,9 +47,9 @@ export async function getServerSupabaseClient(): Promise<SupabaseClient> {
  * Strictly server-only privileged client. NEVER import or expose to browser/client components.
  */
 export function getServiceRoleSupabaseClient(): SupabaseClient {
-  const url = process.env.NEXT_PUBLIC_SUPABASE_URL;
-  const serviceKey = process.env.SUPABASE_SERVICE_ROLE_KEY;
-  if (!url || !serviceKey) {
+  const { url, isConfigured } = readServerSupabaseEnv();
+  const serviceKey = (process.env['SUPABASE_SERVICE_ROLE_KEY'] || '').trim();
+  if (!isConfigured || !serviceKey) {
     throw new Error('Server configuration error: missing SUPABASE_SERVICE_ROLE_KEY.');
   }
   return createClient(url, serviceKey, {
