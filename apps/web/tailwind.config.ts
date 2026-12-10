@@ -10,14 +10,14 @@ const config: Config = {
     extend: {
       colors: {
         ibz: {
-          bg: '#080808',
-          secondary: '#111111',
-          card: '#181818',
+          bg: '#000000',
+          secondary: '#0D0D0D',
+          card: '#141414',
           gold: '#D4AF37',
           'gold-light': '#F5D77A',
           text: '#FFFFFF',
           muted: '#A3A3A3',
-          border: '#292929',
+          border: '#262626',
           success: '#22C55E',
           error: '#EF4444',
           warning: '#F59E0B',

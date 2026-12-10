@@ -1,0 +1,24 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="utf-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1" />
+  <title>Offline — INDIABIZZ</title>
+  <style>
+    body { margin: 0; background: #000; color: #fff; font-family: system-ui, -apple-system, sans-serif; display: flex; min-height: 100vh; align-items: center; justify-content: center; padding: 24px; text-align: center; }
+    .card { max-width: 420px; border: 1px solid #262626; background: #141414; border-radius: 16px; padding: 32px; }
+    img { height: 54px; width: auto; margin-bottom: 16px; }
+    h1 { font-size: 20px; margin: 0 0 8px; }
+    p { color: #A3A3A3; font-size: 14px; line-height: 1.5; margin: 0 0 20px; }
+    button { background: #D4AF37; color: #000; border: 0; border-radius: 10px; padding: 10px 20px; font-weight: 700; font-size: 14px; cursor: pointer; }
+  </style>
+</head>
+<body>
+  <div class="card">
+    <img src="/brand/logo.png" alt="INDIABIZZ" />
+    <h1>You are currently offline</h1>
+    <p>Please check your internet connection to browse live products, place orders, or verify payments.</p>
+    <button onclick="window.location.reload()">Try Again</button>
+  </div>
+</body>
+</html>

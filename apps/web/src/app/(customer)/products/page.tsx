@@ -1,6 +1,6 @@
 'use client';
 
-import { useEffect, useState, useCallback, Suspense } from 'react';
+import { useEffect, useRef, useState, useCallback, Suspense } from 'react';
 import { useRouter, useSearchParams } from 'next/navigation';
 import { IndiabizzApiClient } from '@indiabizz/api-client';
 import { rupeesToPaise } from '@indiabizz/business-logic';
@@ -15,22 +15,31 @@ function ProductCatalogInner() {
   const [categories, setCategories] = useState<Category[]>([]);
   const [products, setProducts] = useState<Product[]>([]);
   const [total, setTotal] = useState(0);
-  const [loading, setLoading] = useState(true);
+  // Keep previous valid results visible while searching; only show empty state AFTER latest request settles!
+  const [hasLoadedOnce, setHasLoadedOnce] = useState(false);
+  const [isFetching, setIsFetching] = useState(true);
+  const latestReqId = useRef(0);
 
   const page = Math.max(1, Number(searchParams.get('page') || 1));
   const categoryId = searchParams.get('category') || '';
   const subcategoryId = searchParams.get('subcategory') || '';
   const brand = searchParams.get('brand') || '';
-  const search = searchParams.get('q') || '';
+  const urlSearch = searchParams.get('q') || '';
+  const colour = searchParams.get('colour') || '';
+  const size = searchParams.get('size') || '';
+  const discountOnly = searchParams.get('discount') === '1';
   const inStockOnly = searchParams.get('inStock') === '1';
   const minPrice = searchParams.get('minPrice') || '';
   const maxPrice = searchParams.get('maxPrice') || '';
-  const sort = (searchParams.get('sort') as 'newest' | 'price_asc' | 'price_desc' | 'name_asc') || 'newest';
+  const sort =
+    (searchParams.get('sort') as 'newest' | 'price_asc' | 'price_desc' | 'name_asc' | 'popular' | 'bestsellers') ||
+    'newest';
   const featuredOnly = searchParams.get('featured') === '1';
   const newArrivalsOnly = searchParams.get('new') === '1';
   const bestSellersOnly = searchParams.get('bestsellers') === '1';
   const specialOffersOnly = searchParams.get('offers') === '1';
 
+  const [searchInput, setSearchInput] = useState(urlSearch);
   const pageSize = 20;
 
   const updateParam = useCallback(
@@ -44,16 +53,29 @@ function ProductCatalogInner() {
     [router, searchParams]
   );
 
+  // Debounced search sync
+  useEffect(() => {
+    const timer = setTimeout(() => {
+      if (searchInput !== urlSearch) {
+        updateParam('q', searchInput.trim());
+      }
+    }, 320);
+    return () => clearTimeout(timer);
+  }, [searchInput, urlSearch, updateParam]);
+
   useEffect(() => {
     if (!isSupabaseConfigured()) {
-      setLoading(false);
+      setIsFetching(false);
+      setHasLoadedOnce(true);
       return;
     }
-    const client = new IndiabizzApiClient(getBrowserSupabaseClient());
-    let active = true;
+
+    const reqId = ++latestReqId.current;
+    const supabase = getBrowserSupabaseClient();
+    const client = new IndiabizzApiClient(supabase);
 
     async function load() {
-      setLoading(true);
+      setIsFetching(true);
       try {
         let minP: number | undefined;
         let maxP: number | undefined;
@@ -61,8 +83,20 @@ function ProductCatalogInner() {
           if (minPrice) minP = rupeesToPaise(minPrice);
           if (maxPrice) maxP = rupeesToPaise(maxPrice);
         } catch {
-          // ignore malformed filter text
+          // ignore malformed number
         }
+
+        // Also match SKU if search query looks like an SKU
+        let skuMatchedProductIds: string[] = [];
+        if (urlSearch.trim()) {
+          const { data: skuRows } = await supabase
+            .from('product_variants')
+            .select('product_id')
+            .ilike('sku', `%${urlSearch.trim()}%`)
+            .limit(20);
+          skuMatchedProductIds = (skuRows ?? []).map((r) => r.product_id);
+        }
+
         const [cats, res] = await Promise.all([
           client.listCategories(false),
           client.listProducts({
@@ -71,7 +105,10 @@ function ProductCatalogInner() {
             categoryId: categoryId || undefined,
             subcategoryId: subcategoryId || undefined,
             brand: brand || undefined,
-            search: search || undefined,
+            colour: colour || undefined,
+            size: size || undefined,
+            discountOnly,
+            search: urlSearch || undefined,
             inStockOnly,
             minPricePaise: minP,
             maxPricePaise: maxP,
@@ -82,25 +119,49 @@ function ProductCatalogInner() {
             specialOffersOnly,
           }),
         ]);
-        if (!active) return;
+
+        // Discard stale responses so older searches never overwrite newer ones
+        if (reqId !== latestReqId.current) return;
+
+        let combined = res.items;
+        if (skuMatchedProductIds.length > 0 && combined.length < pageSize) {
+          const existingIds = new Set(combined.map((p) => p.id));
+          const missingIds = skuMatchedProductIds.filter((id) => !existingIds.has(id));
+          if (missingIds.length > 0) {
+            const { data: skuProds } = await supabase
+              .from('products')
+              .select('*, category:categories!products_category_id_fkey(*), variants:product_variants(*, inventory(*)), images:product_images(*)')
+              .in('id', missingIds)
+              .eq('is_active', true)
+              .eq('is_archived', false);
+            if (reqId !== latestReqId.current) return;
+            combined = [...combined, ...((skuProds ?? []) as Product[])];
+          }
+        }
+
         setCategories(cats);
-        setProducts(res.items);
-        setTotal(res.total);
-      } finally {
-        if (active) setLoading(false);
+        setProducts(combined);
+        setTotal(Math.max(res.total, combined.length));
+        setHasLoadedOnce(true);
+        setIsFetching(false);
+      } catch {
+        if (reqId === latestReqId.current) {
+          setIsFetching(false);
+          setHasLoadedOnce(true);
+        }
       }
     }
 
     void load();
-    return () => {
-      active = false;
-    };
   }, [
     page,
     categoryId,
     subcategoryId,
     brand,
-    search,
+    colour,
+    size,
+    discountOnly,
+    urlSearch,
     inStockOnly,
     minPrice,
     maxPrice,
@@ -120,7 +181,9 @@ function ProductCatalogInner() {
       <div className="flex flex-wrap items-center justify-between gap-3">
         <div>
           <h1 className="text-2xl font-bold text-white">Products</h1>
-          <p className="text-sm text-ibz-muted">{total} products found</p>
+          <p className="text-sm text-ibz-muted">
+            {isFetching ? 'Updating results...' : `${total} products found`}
+          </p>
         </div>
 
         <select
@@ -130,6 +193,8 @@ function ProductCatalogInner() {
           className="rounded-lg border border-ibz-border bg-ibz-card px-3 py-2 text-sm text-white focus:border-ibz-gold focus:outline-none"
         >
           <option value="newest">Newest First</option>
+          <option value="popular">Popular Products</option>
+          <option value="bestsellers">Best Sellers</option>
           <option value="price_asc">Price: Low to High</option>
           <option value="price_desc">Price: High to Low</option>
           <option value="name_asc">Name: A to Z</option>
@@ -137,14 +202,12 @@ function ProductCatalogInner() {
       </div>
 
       {/* Filters */}
-      <div className="grid gap-3 rounded-xl border border-ibz-border bg-ibz-card p-4 sm:grid-cols-2 lg:grid-cols-6">
+      <div className="grid gap-3 rounded-xl border border-ibz-border bg-ibz-card p-4 sm:grid-cols-2 lg:grid-cols-4">
         <input
           type="text"
-          defaultValue={search}
-          placeholder="Search keyword..."
-          onKeyDown={(e) => {
-            if (e.key === 'Enter') updateParam('q', (e.target as HTMLInputElement).value);
-          }}
+          value={searchInput}
+          placeholder="Search Name, SKU, Brand, Description..."
+          onChange={(e) => setSearchInput(e.target.value)}
           className="rounded-lg border border-ibz-border bg-ibz-secondary px-3 py-2 text-sm text-white placeholder:text-ibz-muted focus:border-ibz-gold focus:outline-none"
         />
 
@@ -188,6 +251,22 @@ function ProductCatalogInner() {
           className="rounded-lg border border-ibz-border bg-ibz-secondary px-3 py-2 text-sm text-white placeholder:text-ibz-muted focus:border-ibz-gold focus:outline-none"
         />
 
+        <input
+          type="text"
+          defaultValue={colour}
+          placeholder="Colour..."
+          onBlur={(e) => updateParam('colour', e.target.value)}
+          className="rounded-lg border border-ibz-border bg-ibz-secondary px-3 py-2 text-sm text-white placeholder:text-ibz-muted focus:border-ibz-gold focus:outline-none"
+        />
+
+        <input
+          type="text"
+          defaultValue={size}
+          placeholder="Size..."
+          onBlur={(e) => updateParam('size', e.target.value)}
+          className="rounded-lg border border-ibz-border bg-ibz-secondary px-3 py-2 text-sm text-white placeholder:text-ibz-muted focus:border-ibz-gold focus:outline-none"
+        />
+
         <div className="flex gap-2">
           <input
             type="number"
@@ -205,38 +284,42 @@ function ProductCatalogInner() {
           />
         </div>
 
-        <label className="flex items-center gap-2 text-sm text-white">
-          <input
-            type="checkbox"
-            checked={inStockOnly}
-            onChange={(e) => updateParam('inStock', e.target.checked ? '1' : '')}
-            className="h-4 w-4 accent-ibz-gold"
-          />
-          In Stock Only
-        </label>
+        <div className="flex items-center gap-4 text-xs text-white">
+          <label className="flex items-center gap-1.5">
+            <input type="checkbox" checked={inStockOnly} onChange={(e) => updateParam('inStock', e.target.checked ? '1' : '')} className="accent-ibz-gold" />
+            In Stock
+          </label>
+          <label className="flex items-center gap-1.5">
+            <input type="checkbox" checked={discountOnly} onChange={(e) => updateParam('discount', e.target.checked ? '1' : '')} className="accent-ibz-gold" />
+            On Discount
+          </label>
+        </div>
       </div>
 
-      {/* Loading Skeletons */}
-      {loading ? (
+      {/* Initial Skeleton ONLY before first successful load; never overwrite existing results with skeleton or false empty state */}
+      {!hasLoadedOnce && isFetching ? (
         <div className="grid grid-cols-2 gap-4 sm:grid-cols-3 lg:grid-cols-4">
           {Array.from({ length: 8 }).map((_, i) => (
             <div key={i} className="h-72 animate-pulse rounded-xl border border-ibz-border bg-ibz-card" />
           ))}
         </div>
-      ) : products.length === 0 ? (
+      ) : hasLoadedOnce && !isFetching && products.length === 0 ? (
         <div className="rounded-xl border border-ibz-border bg-ibz-card p-12 text-center">
-          <p className="text-base font-semibold text-white">No matching products found</p>
-          <p className="mt-1 text-sm text-ibz-muted">Try adjusting your category, price, or search filters.</p>
+          <p className="text-base font-semibold text-white">No Records Found</p>
+          <p className="mt-1 text-sm text-ibz-muted">No matching products matched your active filters.</p>
           <button
             type="button"
-            onClick={() => router.push('/products')}
+            onClick={() => {
+              setSearchInput('');
+              router.push('/products');
+            }}
             className="mt-4 rounded-lg bg-ibz-gold px-4 py-2 text-sm font-semibold text-black"
           >
             Clear All Filters
           </button>
         </div>
       ) : (
-        <>
+        <div className={isFetching ? 'opacity-75 transition-opacity' : ''}>
           <div className="grid grid-cols-2 gap-4 sm:grid-cols-3 lg:grid-cols-4">
             {products.map((p) => (
               <ProductCard key={p.id} product={p} />
@@ -244,7 +327,7 @@ function ProductCatalogInner() {
           </div>
 
           {totalPages > 1 && (
-            <div className="flex items-center justify-center gap-3 pt-4">
+            <div className="flex items-center justify-center gap-3 pt-6">
               <button
                 type="button"
                 disabled={page <= 1}
@@ -253,9 +336,7 @@ function ProductCatalogInner() {
               >
                 Previous
               </button>
-              <span className="text-sm text-ibz-muted">
-                Page {page} of {totalPages}
-              </span>
+              <span className="text-sm text-ibz-muted">Page {page} of {totalPages}</span>
               <button
                 type="button"
                 disabled={page >= totalPages}
@@ -266,7 +347,7 @@ function ProductCatalogInner() {
               </button>
             </div>
           )}
-        </>
+        </div>
       )}
     </div>
   );

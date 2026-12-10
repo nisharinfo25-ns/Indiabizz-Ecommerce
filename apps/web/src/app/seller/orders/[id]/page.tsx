@@ -66,13 +66,41 @@ export default function SellerOrderDetailPage() {
         <div className="flex flex-wrap items-center gap-2">
           <OrderStatusBadge status={order.status} />
           <a
+            href={`/api/orders/${order.id}/invoice?format=packing`}
+            target="_blank"
+            rel="noreferrer"
+            className="rounded-lg border border-ibz-border px-3 py-1.5 text-xs font-semibold text-white hover:border-ibz-gold"
+          >
+            Packing Slip
+          </a>
+          <a
+            href={`/api/orders/${order.id}/invoice?format=label`}
+            target="_blank"
+            rel="noreferrer"
+            className="rounded-lg border border-ibz-border px-3 py-1.5 text-xs font-semibold text-white hover:border-ibz-gold"
+          >
+            Shipping Label
+          </a>
+          <a
             href={`/api/orders/${order.id}/invoice`}
             target="_blank"
             rel="noreferrer"
             className="rounded-lg border border-ibz-border px-3 py-1.5 text-xs font-semibold text-white hover:border-ibz-gold"
           >
-            Print Packing / Invoice
+            A4 Invoice
           </a>
+          {addr.mobile_number && (
+            <a
+              href={`https://wa.me/91${addr.mobile_number.replace(/\D/g, '').slice(-10)}?text=${encodeURIComponent(
+                `Hello ${addr.recipient_name}, update from INDIABIZZ for Order ${order.order_number}: current status is ${order.status}. Total: ${formatINR(order.total_paise)}.`
+              )}`}
+              target="_blank"
+              rel="noopener noreferrer"
+              className="rounded-lg border border-ibz-success/60 px-3 py-1.5 text-xs font-semibold text-emerald-300 hover:bg-ibz-success/10"
+            >
+              WhatsApp Share
+            </a>
+          )}
         </div>
       </div>
 

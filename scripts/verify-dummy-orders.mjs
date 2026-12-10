@@ -41,10 +41,18 @@ let createdVariantId = null;
 let createdOrderId = null;
 let sellerUserId = null;
 let customerUserId = null;
+let prevPaymentSettings = null;
 const uploadedObjects = [];
 
 async function cleanup() {
   console.log('\n--- Cleaning up ALL dummy test data ---');
+  if (prevPaymentSettings) {
+    await admin.from('payment_settings').update({
+      upi_id: prevPaymentSettings.upi_id,
+      account_holder_name: prevPaymentSettings.account_holder_name,
+      payment_validity_hours: prevPaymentSettings.payment_validity_hours,
+    }).eq('id', 1);
+  }
   if (createdOrderId) {
     await admin.from('audit_logs').delete().eq('entity_id', createdOrderId);
     await admin.from('notifications').delete().eq('order_id', createdOrderId);
@@ -112,6 +120,8 @@ async function main() {
     await customerClient.auth.signInWithPassword({ email: customerEmail, password: testPass });
 
     console.log('2. Configuring temporary UPI settings & creating dummy category/product (stock=10)...');
+    const { data: existingPs } = await admin.from('payment_settings').select('*').eq('id', 1).maybeSingle();
+    prevPaymentSettings = existingPs;
     await admin.from('payment_settings').update({
       upi_id: 'indiabizz-test@sbi',
       account_holder_name: 'INDIABIZZ',

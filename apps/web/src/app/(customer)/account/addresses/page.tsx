@@ -8,14 +8,17 @@ import { getBrowserSupabaseClient } from '@/lib/supabase/browser';
 
 const EMPTY_ADDR = {
   label: 'Home',
+  address_type: 'Home' as 'Home' | 'Work' | 'Other',
   recipient_name: '',
   mobile_number: '',
+  alternate_mobile_number: '',
   email: '',
   door_number: '',
   street: '',
   area: '',
   landmark: '',
   city: '',
+  district: '',
   state: '',
   pincode: '',
   is_default: false,
@@ -109,30 +112,44 @@ export default function SavedAddressesPage() {
         <div className="grid gap-3 sm:grid-cols-2">
           {(
             [
-              ['label', 'Label (Home/Office)'],
-              ['recipient_name', 'Recipient Name'],
+              ['label', 'Address Label (Home/Office)'],
+              ['recipient_name', 'Full Name'],
               ['mobile_number', 'Mobile Number (10 digits)'],
+              ['alternate_mobile_number', 'Alternate Mobile (Optional)'],
               ['email', 'Email'],
-              ['door_number', 'Door / Flat No.'],
+              ['door_number', 'House / Door No.'],
               ['street', 'Street'],
               ['area', 'Area / Locality'],
               ['landmark', 'Landmark (Optional)'],
               ['city', 'City'],
+              ['district', 'District'],
               ['state', 'State'],
-              ['pincode', 'Pincode (6 digits)'],
+              ['pincode', 'PIN Code (6 digits)'],
             ] as const
           ).map(([key, label]) => (
             <div key={key}>
               <label className="block text-xs text-ibz-muted">{label}</label>
               <input
                 type="text"
-                required={key !== 'landmark'}
+                required={key !== 'landmark' && key !== 'alternate_mobile_number' && key !== 'district'}
                 value={String(form[key] ?? '')}
                 onChange={(e) => setForm((f) => ({ ...f, [key]: e.target.value }))}
                 className="mt-1 w-full rounded-lg border border-ibz-border bg-ibz-secondary px-3 py-2 text-sm text-white focus:border-ibz-gold focus:outline-none"
               />
             </div>
           ))}
+          <div>
+            <label className="block text-xs text-ibz-muted">Address Type</label>
+            <select
+              value={form.address_type}
+              onChange={(e) => setForm((f) => ({ ...f, address_type: e.target.value as 'Home' | 'Work' | 'Other' }))}
+              className="mt-1 w-full rounded-lg border border-ibz-border bg-ibz-secondary px-3 py-2 text-sm text-white focus:border-ibz-gold focus:outline-none"
+            >
+              <option value="Home">Home</option>
+              <option value="Work">Work</option>
+              <option value="Other">Other</option>
+            </select>
+          </div>
         </div>
         <label className="flex items-center gap-2 text-xs text-white">
           <input type="checkbox" checked={form.is_default} onChange={(e) => setForm((f) => ({ ...f, is_default: e.target.checked }))} className="accent-ibz-gold" />

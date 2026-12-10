@@ -9,6 +9,7 @@
     "apps/seller-mobile"
   ],
   "scripts": {
+    "build": "npm run build:web",
     "build:packages": "npm run build --workspace=@indiabizz/shared-types && npm run build --workspace=@indiabizz/validation && npm run build --workspace=@indiabizz/business-logic && npm run build --workspace=@indiabizz/api-client",
     "dev:web": "npm run dev --workspace=@indiabizz/web",
     "build:web": "npm run build:packages && npm run build --workspace=@indiabizz/web",

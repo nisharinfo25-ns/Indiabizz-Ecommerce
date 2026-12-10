@@ -57,6 +57,24 @@ export default function SellerReportsPage() {
     void load();
   }, [preset, customStart, customEnd]);
 
+  async function exportExcel() {
+    if (!report) return;
+    const XLSX = await import('xlsx');
+    const rows = [
+      { Section: 'Summary', Label: 'Total Orders', Count: report.summary.total_orders, AmountINR: '' },
+      { Section: 'Summary', Label: 'Verified Payments', Count: report.summary.verified_payments_count, AmountINR: (report.summary.verified_sales_paise / 100).toFixed(2) },
+      { Section: 'Summary', Label: 'Pending Payments', Count: report.summary.pending_payments_count, AmountINR: '' },
+      { Section: 'Summary', Label: 'Dispatched', Count: report.summary.dispatched_count, AmountINR: '' },
+      { Section: 'Summary', Label: 'Delivered', Count: report.summary.delivered_count, AmountINR: (report.summary.delivered_order_value_paise / 100).toFixed(2) },
+      ...report.by_category.map((c) => ({ Section: 'Category', Label: c.category_name, Count: c.units_sold, AmountINR: (c.revenue_paise / 100).toFixed(2) })),
+      ...report.by_product.map((p) => ({ Section: 'Product', Label: `${p.product_name} (${p.sku})`, Count: p.units_sold, AmountINR: (p.revenue_paise / 100).toFixed(2) })),
+    ];
+    const ws = XLSX.utils.json_to_sheet(rows);
+    const wb = XLSX.utils.book_new();
+    XLSX.utils.book_append_sheet(wb, ws, 'SalesReport');
+    XLSX.writeFile(wb, `indiabizz-sales-report-${preset}.xlsx`);
+  }
+
   return (
     <div className="space-y-6">
       <div className="flex flex-wrap items-center justify-between gap-3 no-print">
@@ -65,6 +83,13 @@ export default function SellerReportsPage() {
           <p className="text-xs text-ibz-muted">Revenue calculated strictly from verified payments (Asia/Kolkata)</p>
         </div>
         <div className="flex flex-wrap gap-2">
+          <button
+            type="button"
+            onClick={() => void exportExcel()}
+            className="inline-flex items-center gap-1.5 rounded-lg border border-ibz-gold px-3 py-2 text-xs font-semibold text-ibz-gold hover:bg-ibz-gold hover:text-black"
+          >
+            <Download className="h-3.5 w-3.5" /> Export Excel
+          </button>
           <a
             href={`/api/seller/reports/export?start=${encodeURIComponent(range.start)}&end=${encodeURIComponent(range.end)}`}
             className="inline-flex items-center gap-1.5 rounded-lg border border-ibz-gold px-3 py-2 text-xs font-semibold text-ibz-gold hover:bg-ibz-gold hover:text-black"

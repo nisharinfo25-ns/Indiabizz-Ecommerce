@@ -7,14 +7,14 @@ export const INDIABIZZ_BRAND = {
 } as const;
 
 export const INDIABIZZ_COLORS = {
-  mainBg: '#080808',
-  secondaryBg: '#111111',
-  cardBg: '#181818',
+  mainBg: '#000000',
+  secondaryBg: '#0D0D0D',
+  cardBg: '#141414',
   primaryGold: '#D4AF37',
   lightGold: '#F5D77A',
   primaryText: '#FFFFFF',
   secondaryText: '#A3A3A3',
-  border: '#292929',
+  border: '#262626',
   success: '#22C55E',
   error: '#EF4444',
   warning: '#F59E0B',
@@ -120,14 +120,17 @@ export interface Address {
   label: string;
   recipient_name: string;
   mobile_number: string;
+  alternate_mobile_number?: string | null;
   email: string;
   door_number: string;
   street: string;
   area: string;
   landmark: string | null;
   city: string;
+  district?: string;
   state: string;
   pincode: string;
+  address_type?: 'Home' | 'Work' | 'Other';
   is_default: boolean;
   created_at: string;
   updated_at: string;
@@ -164,6 +167,8 @@ export interface InventoryRecord {
   physical_stock: number;
   reserved_stock: number;
   available_stock: number;
+  sold_quantity?: number;
+  damaged_stock?: number;
   low_stock_threshold: number;
   updated_at: string;
 }
@@ -191,13 +196,17 @@ export interface Product {
   name: string;
   slug: string;
   brand: string;
+  short_description?: string;
   description: string;
   specifications: Record<string, string>;
   gst_rate_bps: number;
   hsn_code: string;
   warranty_details: string;
+  weight_grams?: number;
+  shipping_charge_paise?: number;
   is_featured: boolean;
   is_new_arrival: boolean;
+  is_trending?: boolean;
   is_best_seller: boolean;
   is_special_offer: boolean;
   is_active: boolean;
@@ -509,11 +518,47 @@ export interface SellerDashboardMetrics {
   additional_delivery_verification_required: number;
   delivered_orders: number;
   rejected_orders: number;
+  cancelled_orders?: number;
   delivered_order_value_paise: number;
   verified_sales_paise: number;
+  today_verified_revenue_paise?: number;
+  monthly_verified_revenue_paise?: number;
   total_customers: number;
+  total_categories?: number;
   total_products: number;
+  active_products?: number;
   low_stock_products: number;
+  out_of_stock_products?: number;
+}
+
+export interface BulkImportJob {
+  id: string;
+  seller_id: string;
+  file_name: string;
+  import_mode: 'CREATE_ONLY' | 'UPDATE_BY_SKU' | 'CREATE_AND_UPDATE';
+  publish_mode: 'DRAFT' | 'PUBLISH';
+  status: 'PENDING' | 'PROCESSING' | 'COMPLETED' | 'COMPLETED_WITH_ERRORS' | 'FAILED';
+  total_records: number;
+  valid_records: number;
+  invalid_records: number;
+  processed_records: number;
+  succeeded_records: number;
+  failed_records: number;
+  images_matched: number;
+  images_missing: number;
+  error_summary: Array<{ row: number; sku: string; message: string }>;
+  created_at: string;
+  updated_at: string;
+}
+
+export interface CustomerSummary {
+  id: string;
+  email: string;
+  full_name: string;
+  phone: string | null;
+  created_at: string;
+  total_orders: number;
+  verified_purchase_paise: number;
 }
 
 export interface SalesReportData {

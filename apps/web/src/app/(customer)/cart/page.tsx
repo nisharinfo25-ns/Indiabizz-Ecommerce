@@ -5,6 +5,7 @@ import { useRouter } from 'next/navigation';
 import { useEffect, useState } from 'react';
 import { calculateCartTotals, formatINR } from '@indiabizz/business-logic';
 import type { Coupon, Product, ProductVariant, StoreSettings } from '@indiabizz/shared-types';
+import { getGuestCart } from '@customer/lib/guest-cart';
 import { Trash2 } from 'lucide-react';
 import { getBrowserSupabaseClient } from '@/lib/supabase/browser';
 
@@ -16,6 +17,7 @@ interface CartRow {
 
 export default function CartPage() {
   const router = useRouter();
+  const [isGuest, setIsGuest] = useState(false);
   const [items, setItems] = useState<CartRow[]>([]);
   const [store, setStore] = useState<StoreSettings | null>(null);
   const [couponInput, setCouponInput] = useState('');
@@ -29,26 +31,48 @@ export default function CartPage() {
 
   async function loadCart() {
     const supabase = getBrowserSupabaseClient();
-    const { data: { user } } = await supabase.auth.getUser();
+    const [{ data: { user } }, { data: st }] = await Promise.all([
+      supabase.auth.getUser(),
+      supabase.from('store_settings').select('*').eq('id', 1).maybeSingle(),
+    ]);
+    setStore((st as StoreSettings | null) ?? null);
+
     if (!user) {
-      router.push('/login?next=/cart');
+      setIsGuest(true);
+      const guest = getGuestCart();
+      if (guest.length === 0) {
+        setItems([]);
+        setLoading(false);
+        return;
+      }
+      const { data: variants } = await supabase
+        .from('product_variants')
+        .select('*, inventory(*), product:products(*, images:product_images(*))')
+        .in('id', guest.map((g) => g.variant_id));
+      const vMap = new Map((variants ?? []).map((v: { id: string }) => [v.id, v]));
+      const rows = guest
+        .filter((g) => vMap.has(g.variant_id))
+        .map((g) => ({
+          id: g.variant_id,
+          quantity: g.quantity,
+          variant: vMap.get(g.variant_id) as CartRow['variant'],
+        }));
+      setItems(rows);
+      setLoading(false);
       return;
     }
 
-    const [{ data: cart }, { data: st }] = await Promise.all([
-      supabase
-        .from('carts')
-        .select(
-          `id, coupon_code, cart_items(id, quantity, variant:product_variants(*, inventory(*), product:products(*, images:product_images(*))))`
-        )
-        .eq('user_id', user.id)
-        .maybeSingle(),
-      supabase.from('store_settings').select('*').eq('id', 1).maybeSingle(),
-    ]);
+    setIsGuest(false);
+    const { data: cart } = await supabase
+      .from('carts')
+      .select(
+        `id, coupon_code, cart_items(id, quantity, variant:product_variants(*, inventory(*), product:products(*, images:product_images(*))))`
+      )
+      .eq('user_id', user.id)
+      .maybeSingle();
 
     const rows = ((cart as { cart_items?: CartRow[] } | null)?.cart_items ?? []).filter((r) => Boolean(r.variant));
     setItems(rows);
-    setStore((st as StoreSettings | null) ?? null);
     if ((cart as { coupon_code?: string | null } | null)?.coupon_code) {
       setCouponInput((cart as { coupon_code: string }).coupon_code);
     }
@@ -62,7 +86,12 @@ export default function CartPage() {
   async function updateQty(itemId: string, nextQty: number, maxStock: number) {
     if (nextQty < 1 || nextQty > maxStock) return;
     setBusy(true);
-    await getBrowserSupabaseClient().from('cart_items').update({ quantity: nextQty }).eq('id', itemId);
+    if (isGuest) {
+      const next = getGuestCart().map((g) => (g.variant_id === itemId ? { ...g, quantity: nextQty } : g));
+      localStorage.setItem('indiabizz_guest_cart', JSON.stringify(next));
+    } else {
+      await getBrowserSupabaseClient().from('cart_items').update({ quantity: nextQty }).eq('id', itemId);
+    }
     window.dispatchEvent(new Event('indiabizz:cart-updated'));
     await loadCart();
     setBusy(false);
@@ -70,7 +99,12 @@ export default function CartPage() {
 
   async function removeItem(itemId: string) {
     setBusy(true);
-    await getBrowserSupabaseClient().from('cart_items').delete().eq('id', itemId);
+    if (isGuest) {
+      const next = getGuestCart().filter((g) => g.variant_id !== itemId);
+      localStorage.setItem('indiabizz_guest_cart', JSON.stringify(next));
+    } else {
+      await getBrowserSupabaseClient().from('cart_items').delete().eq('id', itemId);
+    }
     window.dispatchEvent(new Event('indiabizz:cart-updated'));
     await loadCart();
     setBusy(false);
@@ -78,6 +112,10 @@ export default function CartPage() {
 
   async function applyCoupon() {
     setCouponMsg(null);
+    if (isGuest) {
+      setCouponMsg('Sign in to validate and apply coupons.');
+      return;
+    }
     if (!couponInput.trim()) return;
     const subtotalOnly = items.reduce((s, i) => s + i.variant.selling_price_paise * i.quantity, 0);
     const res = await fetch('/api/coupons/validate', {
@@ -115,9 +153,18 @@ export default function CartPage() {
     }
   );
 
+  function proceedCheckout() {
+    const target = appliedCoupon ? `/checkout?coupon=${encodeURIComponent(appliedCoupon.code)}` : '/checkout';
+    if (isGuest) {
+      router.push(`/login?next=${encodeURIComponent(target)}`);
+      return;
+    }
+    router.push(target);
+  }
+
   return (
     <div className="space-y-6">
-      <h1 className="text-2xl font-bold text-white">Shopping Cart</h1>
+      <h1 className="text-2xl font-bold text-white">My Shopping Cart</h1>
 
       {items.length === 0 ? (
         <div className="rounded-xl border border-ibz-border bg-ibz-card p-10 text-center">
@@ -183,7 +230,7 @@ export default function CartPage() {
             })}
           </div>
 
-          <div className="space-y-4 rounded-xl border border-ibz-border bg-ibz-card p-5 h-fit">
+          <div className="h-fit space-y-4 rounded-xl border border-ibz-border bg-ibz-card p-5">
             <h2 className="text-lg font-bold text-white">Price Summary</h2>
 
             <div className="flex gap-2">
@@ -205,34 +252,23 @@ export default function CartPage() {
             {couponMsg && <p className="text-xs text-ibz-gold">{couponMsg}</p>}
 
             <dl className="space-y-2 border-t border-ibz-border pt-3 text-sm">
-              <div className="flex justify-between">
-                <dt className="text-ibz-muted">Subtotal</dt>
-                <dd>{formatINR(totals.subtotalPaise)}</dd>
-              </div>
-              <div className="flex justify-between">
-                <dt className="text-ibz-muted">Discount</dt>
-                <dd className="text-ibz-success">-{formatINR(totals.discountPaise)}</dd>
-              </div>
-              <div className="flex justify-between">
-                <dt className="text-ibz-muted">Shipping</dt>
-                <dd>{totals.shippingPaise === 0 ? 'Free' : formatINR(totals.shippingPaise)}</dd>
-              </div>
-              <div className="flex justify-between">
-                <dt className="text-ibz-muted">Applicable GST</dt>
-                <dd>{formatINR(totals.taxPaise)}</dd>
-              </div>
+              <div className="flex justify-between"><dt className="text-ibz-muted">Subtotal</dt><dd>{formatINR(totals.subtotalPaise)}</dd></div>
+              <div className="flex justify-between"><dt className="text-ibz-muted">Discount</dt><dd className="text-ibz-success">-{formatINR(totals.discountPaise)}</dd></div>
+              <div className="flex justify-between"><dt className="text-ibz-muted">Shipping</dt><dd>{totals.shippingPaise === 0 ? 'Free' : formatINR(totals.shippingPaise)}</dd></div>
+              <div className="flex justify-between"><dt className="text-ibz-muted">Applicable GST</dt><dd>{formatINR(totals.taxPaise)}</dd></div>
               <div className="flex justify-between border-t border-ibz-border pt-2 text-base font-bold text-white">
-                <dt>Total Payable</dt>
+                <dt>Final Total</dt>
                 <dd className="text-ibz-gold">{formatINR(totals.totalPaise)}</dd>
               </div>
             </dl>
 
-            <Link
-              href={appliedCoupon ? `/checkout?coupon=${encodeURIComponent(appliedCoupon.code)}` : '/checkout'}
+            <button
+              type="button"
+              onClick={proceedCheckout}
               className="block w-full rounded-lg bg-ibz-gold py-2.5 text-center text-sm font-semibold text-black hover:bg-ibz-gold-light"
             >
-              Proceed to Checkout
-            </Link>
+              {isGuest ? 'Sign In & Proceed to Checkout' : 'Proceed to Checkout'}
+            </button>
           </div>
         </div>
       )}

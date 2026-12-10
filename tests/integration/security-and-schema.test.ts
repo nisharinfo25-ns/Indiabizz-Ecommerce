@@ -121,4 +121,34 @@ describe('Database Schema & Security Static Verification', () => {
     expect(vercelJson.crons).toBeUndefined();
     expect(fs.existsSync(path.join(ROOT, 'apps/web/src/app/api/cron'))).toBe(false);
   });
+
+  it('includes PWA manifest, service worker, offline fallback, and bulk import schema without hardcoded seller passwords', () => {
+    expect(fs.existsSync(path.join(ROOT, 'apps/web/src/app/manifest.ts'))).toBe(true);
+    expect(fs.existsSync(path.join(ROOT, 'apps/web/public/sw.js'))).toBe(true);
+    expect(fs.existsSync(path.join(ROOT, 'apps/web/public/offline.html'))).toBe(true);
+
+    const mig7 = readRel('supabase/migrations/0007_platform_enhancements.sql');
+    expect(mig7).toContain('CREATE TABLE IF NOT EXISTS public.bulk_import_jobs');
+    expect(mig7).toContain('CREATE TABLE IF NOT EXISTS public.bulk_import_records');
+    expect(mig7).toContain('temp-bulk-imports');
+
+    // Never expose hardcoded seller credentials or service-role JWTs in source code
+    const scanSrc = (dir: string) => {
+      for (const entry of fs.readdirSync(dir, { withFileTypes: true })) {
+        if (entry.name === 'node_modules' || entry.name === '.next' || entry.name === 'dist') continue;
+        const full = path.join(dir, entry.name);
+        if (entry.isDirectory()) scanSrc(full);
+        else if (/\.(ts|tsx|js|mjs)$/.test(entry.name)) {
+          const text = fs.readFileSync(full, 'utf8');
+          expect(text).not.toMatch(/SELLER_INITIAL_PASSWORD\s*=\s*['"][^'"]{4,}['"]/);
+          if (process.env.SELLER_PASSWORD) {
+            expect(text).not.toContain(process.env.SELLER_PASSWORD);
+          }
+        }
+      }
+    };
+    scanSrc(path.join(ROOT, 'apps'));
+    scanSrc(path.join(ROOT, 'packages'));
+    scanSrc(path.join(ROOT, 'scripts'));
+  });
 });

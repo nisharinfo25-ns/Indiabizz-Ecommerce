@@ -1,10 +1,11 @@
 'use client';
 
-import { useState } from 'react';
+import { useEffect, useState } from 'react';
 import { useRouter } from 'next/navigation';
 import { calculateDiscountPercent, formatINR } from '@indiabizz/business-logic';
 import type { Product } from '@indiabizz/shared-types';
-import { Heart, ShoppingCart, Zap, Shield, Check } from 'lucide-react';
+import { addToGuestCart, recordRecentlyViewed } from '@customer/lib/guest-cart';
+import { Check, Heart, Maximize2, Share2, Shield, ShoppingCart, Truck, X, Zap } from 'lucide-react';
 import { getBrowserSupabaseClient } from '@/lib/supabase/browser';
 import { ProductCard } from './ProductCard';
 
@@ -20,6 +21,7 @@ export function ProductDetailView({
   const variants = (product.variants ?? []).filter((v) => v.is_active && !v.is_archived);
 
   const [selectedImg, setSelectedImg] = useState(0);
+  const [zoomOpen, setZoomOpen] = useState(false);
   const [selectedVariantId, setSelectedVariantId] = useState(variants[0]?.id ?? '');
   const [quantity, setQuantity] = useState(1);
   const [busy, setBusy] = useState(false);
@@ -35,16 +37,28 @@ export function ProductDetailView({
     ? calculateDiscountPercent(selectedVariant.mrp_paise, selectedVariant.selling_price_paise)
     : 0;
 
-  async function ensureSignedIn() {
-    const supabase = getBrowserSupabaseClient();
-    const {
-      data: { user },
-    } = await supabase.auth.getUser();
-    if (!user) {
-      router.push(`/login?next=${encodeURIComponent(`/products/${product.slug}`)}`);
-      return null;
+  useEffect(() => {
+    if (selectedVariant) {
+      recordRecentlyViewed({
+        id: product.id,
+        slug: product.slug,
+        name: product.name,
+        brand: product.brand,
+        pricePaise: selectedVariant.selling_price_paise,
+        mrpPaise: selectedVariant.mrp_paise,
+        imageUrl: images[0]?.public_url ?? null,
+      });
     }
-    return { supabase, user };
+  }, [product.id]);
+
+  async function handleShare() {
+    const shareUrl = window.location.href;
+    if (navigator.share) {
+      await navigator.share({ title: product.name, text: `${product.brand} — ${product.name}`, url: shareUrl }).catch(() => undefined);
+    } else {
+      await navigator.clipboard.writeText(shareUrl);
+      setFeedback({ type: 'ok', msg: 'Product link copied to clipboard.' });
+    }
   }
 
   async function handleAddToCart(redirectToCheckout = false) {
@@ -52,31 +66,44 @@ export function ProductDetailView({
     setBusy(true);
     setFeedback(null);
     try {
-      const ctx = await ensureSignedIn();
-      if (!ctx) return;
+      const supabase = getBrowserSupabaseClient();
+      const {
+        data: { user },
+      } = await supabase.auth.getUser();
 
       if (redirectToCheckout) {
+        if (!user) {
+          addToGuestCart(selectedVariant.id, quantity, availableStock);
+          router.push(`/login?next=${encodeURIComponent(`/checkout?buyNowVariant=${selectedVariant.id}&qty=${quantity}`)}`);
+          return;
+        }
         router.push(`/checkout?buyNowVariant=${selectedVariant.id}&qty=${quantity}`);
         return;
       }
 
-      let { data: cart } = await ctx.supabase
+      if (!user) {
+        addToGuestCart(selectedVariant.id, quantity, availableStock);
+        setFeedback({ type: 'ok', msg: 'Added to your cart (saved for checkout).' });
+        return;
+      }
+
+      let { data: cart } = await supabase
         .from('carts')
         .select('id')
-        .eq('user_id', ctx.user.id)
+        .eq('user_id', user.id)
         .maybeSingle();
 
       if (!cart) {
-        const { data: created, error: cErr } = await ctx.supabase
+        const { data: created, error: cErr } = await supabase
           .from('carts')
-          .insert({ user_id: ctx.user.id })
+          .insert({ user_id: user.id })
           .select('id')
           .single();
         if (cErr) throw cErr;
         cart = created;
       }
 
-      const { data: existingItem } = await ctx.supabase
+      const { data: existingItem } = await supabase
         .from('cart_items')
         .select('id, quantity')
         .eq('cart_id', cart.id)
@@ -85,11 +112,11 @@ export function ProductDetailView({
 
       const nextQty = Math.min(availableStock, (existingItem?.quantity ?? 0) + quantity);
       const { error } = existingItem
-        ? await ctx.supabase
+        ? await supabase
             .from('cart_items')
             .update({ quantity: nextQty })
             .eq('id', existingItem.id)
-        : await ctx.supabase.from('cart_items').insert({
+        : await supabase.from('cart_items').insert({
             cart_id: cart.id,
             variant_id: selectedVariant.id,
             quantity: nextQty,
@@ -112,11 +139,15 @@ export function ProductDetailView({
     setBusy(true);
     setFeedback(null);
     try {
-      const ctx = await ensureSignedIn();
-      if (!ctx) return;
-      const { error } = await ctx.supabase.from('wishlists').upsert(
+      const supabase = getBrowserSupabaseClient();
+      const { data: { user } } = await supabase.auth.getUser();
+      if (!user) {
+        router.push(`/login?next=${encodeURIComponent(`/products/${product.slug}`)}`);
+        return;
+      }
+      const { error } = await supabase.from('wishlists').upsert(
         {
-          user_id: ctx.user.id,
+          user_id: user.id,
           product_id: product.id,
           variant_id: selectedVariant?.id ?? null,
         },
@@ -135,15 +166,26 @@ export function ProductDetailView({
   return (
     <div className="space-y-12">
       <div className="grid gap-8 lg:grid-cols-2">
-        {/* Image Gallery */}
+        {/* Image Gallery + Zoom */}
         <div className="space-y-3">
-          <div className="aspect-square overflow-hidden rounded-2xl border border-ibz-border bg-ibz-card">
+          <div className="relative aspect-square overflow-hidden rounded-2xl border border-ibz-border bg-ibz-card">
             {images[selectedImg]?.public_url ? (
-              <img
-                src={images[selectedImg]!.public_url}
-                alt={product.name}
-                className="h-full w-full object-cover"
-              />
+              <>
+                <img
+                  src={images[selectedImg]!.public_url}
+                  alt={product.name}
+                  className="h-full w-full cursor-zoom-in object-cover"
+                  onClick={() => setZoomOpen(true)}
+                />
+                <button
+                  type="button"
+                  onClick={() => setZoomOpen(true)}
+                  aria-label="Zoom image"
+                  className="absolute right-3 top-3 rounded-lg bg-black/75 p-2 text-ibz-gold hover:bg-black"
+                >
+                  <Maximize2 className="h-4 w-4" />
+                </button>
+              </>
             ) : (
               <div className="flex h-full items-center justify-center text-ibz-muted">No image</div>
             )}
@@ -168,12 +210,22 @@ export function ProductDetailView({
 
         {/* Product Info */}
         <div className="space-y-5">
-          <div>
-            <p className="text-xs font-semibold uppercase tracking-widest text-ibz-gold">{product.brand}</p>
-            <h1 className="mt-1 text-2xl font-bold text-white sm:text-3xl">{product.name}</h1>
-            {selectedVariant && (
-              <p className="mt-1 text-xs text-ibz-muted">SKU: {selectedVariant.sku}</p>
-            )}
+          <div className="flex items-start justify-between gap-3">
+            <div>
+              <p className="text-xs font-semibold uppercase tracking-widest text-ibz-gold">{product.brand}</p>
+              <h1 className="mt-1 text-2xl font-bold text-white sm:text-3xl">{product.name}</h1>
+              {selectedVariant && (
+                <p className="mt-1 text-xs text-ibz-muted">SKU: {selectedVariant.sku}</p>
+              )}
+            </div>
+            <button
+              type="button"
+              onClick={() => void handleShare()}
+              aria-label="Share product"
+              className="rounded-lg border border-ibz-border bg-ibz-card p-2 text-ibz-muted hover:border-ibz-gold hover:text-ibz-gold"
+            >
+              <Share2 className="h-4 w-4" />
+            </button>
           </div>
 
           {selectedVariant && (
@@ -187,7 +239,7 @@ export function ProductDetailView({
                     MRP {formatINR(selectedVariant.mrp_paise)}
                   </span>
                   <span className="rounded bg-ibz-gold px-2 py-0.5 text-xs font-bold text-black">
-                    Save {discount}%
+                    {discount}% OFF
                   </span>
                 </>
               )}
@@ -195,7 +247,7 @@ export function ProductDetailView({
                 {availableStock > 0 ? (
                   <span className="text-ibz-success">In Stock ({availableStock} available)</span>
                 ) : (
-                  <span className="text-ibz-error">Currently Unavailable</span>
+                  <span className="text-ibz-error">Out of Stock</span>
                 )}
               </span>
             </div>
@@ -217,6 +269,7 @@ export function ProductDetailView({
                     <button
                       key={v.id}
                       type="button"
+                      disabled={stock <= 0}
                       onClick={() => {
                         setSelectedVariantId(v.id);
                         setQuantity(1);
@@ -225,7 +278,7 @@ export function ProductDetailView({
                         active
                           ? 'border-ibz-gold bg-ibz-gold/15 text-ibz-gold-light'
                           : 'border-ibz-border bg-ibz-card text-white hover:border-ibz-gold/50'
-                      } ${stock <= 0 ? 'opacity-50' : ''}`}
+                      } disabled:cursor-not-allowed disabled:opacity-45`}
                     >
                       {label} {stock <= 0 ? '(Out of Stock)' : ''}
                     </button>
@@ -302,8 +355,17 @@ export function ProductDetailView({
             </div>
           )}
 
-          {/* Description & Specs */}
+          {/* Shipping & Description */}
           <div className="space-y-4 border-t border-ibz-border pt-4">
+            <div className="flex items-center gap-2 text-xs text-ibz-muted">
+              <Truck className="h-4 w-4 text-ibz-gold" />
+              <span>
+                {product.shipping_charge_paise && product.shipping_charge_paise > 0
+                  ? `Product shipping: ${formatINR(product.shipping_charge_paise)}`
+                  : 'Standard store shipping & free-shipping thresholds apply at checkout.'}
+              </span>
+            </div>
+
             {product.description && (
               <div>
                 <h2 className="text-sm font-semibold uppercase tracking-wider text-ibz-gold">Description</h2>
@@ -348,6 +410,24 @@ export function ProductDetailView({
             ))}
           </div>
         </section>
+      )}
+
+      {zoomOpen && images[selectedImg]?.public_url && (
+        <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/95 p-4">
+          <button
+            type="button"
+            onClick={() => setZoomOpen(false)}
+            aria-label="Close zoom"
+            className="absolute right-4 top-4 rounded-full bg-ibz-card p-2 text-white"
+          >
+            <X className="h-5 w-5" />
+          </button>
+          <img
+            src={images[selectedImg]!.public_url}
+            alt={product.name}
+            className="max-h-[90vh] max-w-[95vw] object-contain"
+          />
+        </div>
       )}
     </div>
   );

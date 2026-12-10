@@ -8,10 +8,13 @@ import {
   canTransitionOrder,
   evaluatePaymentSubmissionWarnings,
   formatINR,
+  isSafeImageArchivePath,
+  matchBulkImagesForRow,
   paiseToRupeesString,
   parseProductCsv,
   rupeesToPaise,
   sanitizeInternalRedirect,
+  validateBulkListingRows,
 } from '../../packages/business-logic/src';
 import { validateImageMagicBytes } from '../../packages/validation/src';
 
@@ -137,5 +140,63 @@ describe('Security & Input Validation', () => {
     expect(res.rows.length).toBe(1);
     expect(res.errors.length).toBe(1);
     expect(res.errors[0]?.message).toContain('Duplicate SKU');
+  });
+});
+
+describe('Bulk Product Listing, 1,000-Row Performance & ZIP Image Matching', () => {
+  it('validates 1,000 product rows rapidly and flags duplicate SKUs & invalid pricing', () => {
+    const rows = Array.from({ length: 1000 }, (_, i) => ({
+      SKU: `IND${String(i + 1).padStart(4, '0')}`,
+      Product_Name: `Product ${i + 1}`,
+      Brand: 'INDIABIZZ',
+      Category: i % 2 === 0 ? 'Watches' : 'Electronics',
+      Subcategory: '',
+      MRP: 2000,
+      Selling_Price: 1499,
+      Stock: 25,
+    }));
+    // Inject one duplicate SKU and one invalid price (selling > MRP)
+    rows.push({
+      SKU: 'IND0001',
+      Product_Name: 'Dup Product',
+      Brand: 'INDIABIZZ',
+      Category: 'Watches',
+      Subcategory: '',
+      MRP: 2000,
+      Selling_Price: 1499,
+      Stock: 5,
+    });
+    rows.push({
+      SKU: 'IND9999',
+      Product_Name: 'Bad Price',
+      Brand: 'INDIABIZZ',
+      Category: 'Watches',
+      Subcategory: '',
+      MRP: 1000,
+      Selling_Price: 1500,
+      Stock: 5,
+    });
+
+    const t0 = performance.now();
+    const res = validateBulkListingRows(rows);
+    const elapsedMs = performance.now() - t0;
+
+    expect(res.validRows.length).toBe(1000);
+    expect(res.errors.length).toBe(2);
+    expect(res.duplicateSkus).toEqual(['IND0001']);
+    expect(elapsedMs).toBeLessThan(2000);
+  });
+
+  it('matches SKU-named images and rejects unsafe ZIP paths (zip-slip)', () => {
+    expect(isSafeImageArchivePath('../../etc/passwd.jpg').safe).toBe(false);
+    expect(isSafeImageArchivePath('__MACOSX/._IND001.jpg').safe).toBe(false);
+    expect(isSafeImageArchivePath('images/IND001.jpg')).toEqual({ safe: true, basename: 'IND001.jpg' });
+
+    const matched = matchBulkImagesForRow(
+      { sku: 'IND001', variantSku: 'IND001', mainImage: '', additionalImages: [] },
+      ['IND001.jpg', 'IND001_1.jpg', 'IND001_2.jpg', 'IND002.jpg']
+    );
+    expect(matched.mainMatch).toBe('IND001.jpg');
+    expect(matched.additionalMatches).toEqual(['IND001_1.jpg', 'IND001_2.jpg']);
   });
 });

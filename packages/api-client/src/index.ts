@@ -2,8 +2,10 @@ import { SupabaseClient, RealtimeChannel } from '@supabase/supabase-js';
 import {
   AuditLog,
   Banner,
+  BulkImportJob,
   Category,
   Coupon,
+  CustomerSummary,
   DeliveryConfirmation,
   DeliveryDecision,
   InterfaceSource,
@@ -29,12 +31,16 @@ export interface ProductQueryParams {
   subcategoryId?: string;
   brand?: string;
   search?: string;
+  colour?: string;
+  size?: string;
+  discountOnly?: boolean;
   inStockOnly?: boolean;
   minPricePaise?: number;
   maxPricePaise?: number;
-  sort?: 'newest' | 'price_asc' | 'price_desc' | 'name_asc';
+  sort?: 'newest' | 'price_asc' | 'price_desc' | 'name_asc' | 'popular' | 'bestsellers';
   featuredOnly?: boolean;
   newArrivalsOnly?: boolean;
+  trendingOnly?: boolean;
   bestSellersOnly?: boolean;
   specialOffersOnly?: boolean;
   includeInactive?: boolean;
@@ -118,7 +124,8 @@ export class IndiabizzApiClient {
     if (params.brand) q = q.ilike('brand', params.brand);
     if (params.featuredOnly) q = q.eq('is_featured', true);
     if (params.newArrivalsOnly) q = q.eq('is_new_arrival', true);
-    if (params.bestSellersOnly) q = q.eq('is_best_seller', true);
+    if (params.trendingOnly) q = q.eq('is_trending', true);
+    if (params.bestSellersOnly || params.sort === 'bestsellers') q = q.eq('is_best_seller', true);
     if (params.specialOffersOnly) q = q.eq('is_special_offer', true);
     if (params.search?.trim()) {
       const s = params.search.trim();
@@ -127,6 +134,8 @@ export class IndiabizzApiClient {
 
     if (params.sort === 'name_asc') {
       q = q.order('name', { ascending: true });
+    } else if (params.sort === 'popular') {
+      q = q.order('is_featured', { ascending: false }).order('created_at', { ascending: false });
     } else {
       q = q.order('created_at', { ascending: false });
     }
@@ -135,6 +144,17 @@ export class IndiabizzApiClient {
     if (error) throw error;
 
     let items = (data ?? []) as Product[];
+    if (params.colour?.trim()) {
+      const col = params.colour.trim().toLowerCase();
+      items = items.filter((p) => (p.variants ?? []).some((v) => v.colour?.toLowerCase().includes(col)));
+    }
+    if (params.size?.trim()) {
+      const sz = params.size.trim().toLowerCase();
+      items = items.filter((p) => (p.variants ?? []).some((v) => v.size?.toLowerCase() === sz));
+    }
+    if (params.discountOnly) {
+      items = items.filter((p) => (p.variants ?? []).some((v) => v.selling_price_paise < v.mrp_paise));
+    }
     if (params.inStockOnly) {
       items = items.filter((p) =>
         (p.variants ?? []).some((v) => v.is_active && !v.is_archived && (v.inventory?.available_stock ?? 0) > 0)
@@ -539,6 +559,22 @@ export class IndiabizzApiClient {
       .range(from, to);
     if (error) throw error;
     return { items: (data ?? []) as AuditLog[], total: count ?? 0 };
+  }
+
+  async listBulkImportJobs(limit = 30): Promise<BulkImportJob[]> {
+    const { data, error } = await this.supabase
+      .from('bulk_import_jobs')
+      .select('*')
+      .order('created_at', { ascending: false })
+      .limit(limit);
+    if (error) throw error;
+    return (data ?? []) as BulkImportJob[];
+  }
+
+  async getSellerCustomersSummary(): Promise<CustomerSummary[]> {
+    const { data, error } = await this.supabase.rpc('get_seller_customers_summary');
+    if (error) throw error;
+    return (data ?? []) as CustomerSummary[];
   }
 
   // --- Signed URLs for Private Buckets ---

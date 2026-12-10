@@ -31,6 +31,7 @@ export default function SellerProductsPage() {
   const [stock, setStock] = useState('10');
   const [isFeatured, setIsFeatured] = useState(false);
   const [isNewArrival, setIsNewArrival] = useState(true);
+  const [selectedIds, setSelectedIds] = useState<string[]>([]);
   const [uploadedImages, setUploadedImages] = useState<Array<{ storagePath: string; publicUrl: string }>>([]);
   const [csvText, setCsvText] = useState('');
 
@@ -131,6 +132,61 @@ export default function SellerProductsPage() {
     await load();
   }
 
+  async function duplicateProduct(p: Product) {
+    const v = p.variants?.[0];
+    if (!v) return;
+    const newSku = `${v.sku}-COPY-${Math.random().toString(36).slice(2, 5).toUpperCase()}`;
+    const res = await fetch('/api/seller/products', {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({
+        category_id: p.category_id,
+        subcategory_id: p.subcategory_id,
+        name: `${p.name} (Copy)`,
+        slug: `${p.slug}-${Math.random().toString(36).slice(2, 5)}`,
+        brand: p.brand,
+        description: p.description,
+        gst_rate_bps: p.gst_rate_bps,
+        hsn_code: p.hsn_code,
+        warranty_details: p.warranty_details,
+        is_featured: p.is_featured,
+        is_new_arrival: p.is_new_arrival,
+        is_active: false,
+        variants: [
+          {
+            sku: newSku,
+            colour: v.colour,
+            size: v.size,
+            attributes: v.attributes,
+            mrp_paise: v.mrp_paise,
+            selling_price_paise: v.selling_price_paise,
+            physical_stock: 0,
+            low_stock_threshold: 5,
+            is_active: false,
+          },
+        ],
+      }),
+    });
+    if (res.ok) {
+      setMsg(`Duplicated "${p.name}" with new SKU ${newSku}.`);
+      await load();
+    }
+  }
+
+  async function runBulkSelect(operation: 'PUBLISH' | 'UNPUBLISH' | 'ARCHIVE') {
+    if (selectedIds.length === 0) return;
+    const res = await fetch('/api/seller/bulk-import', {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ action: 'bulk_select_action', productIds: selectedIds, operation }),
+    });
+    if (res.ok) {
+      setSelectedIds([]);
+      setMsg(`Updated ${selectedIds.length} selected products (${operation}).`);
+      await load();
+    }
+  }
+
   async function importCsv() {
     setBusy(true);
     setMsg(null);
@@ -219,11 +275,31 @@ export default function SellerProductsPage() {
         </button>
       </div>
 
+      {/* Bulk Selection Bar */}
+      {selectedIds.length > 0 && (
+        <div className="flex flex-wrap items-center justify-between gap-2 rounded-xl border border-ibz-gold/50 bg-ibz-gold/10 px-4 py-2.5 text-xs">
+          <span className="font-semibold text-white">{selectedIds.length} product(s) selected</span>
+          <div className="flex gap-2">
+            <button type="button" onClick={() => void runBulkSelect('PUBLISH')} className="rounded bg-ibz-success px-3 py-1 font-semibold text-black">Bulk Publish</button>
+            <button type="button" onClick={() => void runBulkSelect('UNPUBLISH')} className="rounded bg-ibz-warning px-3 py-1 font-semibold text-black">Bulk Unpublish</button>
+            <button type="button" onClick={() => void runBulkSelect('ARCHIVE')} className="rounded bg-ibz-error px-3 py-1 font-semibold text-white">Bulk Archive</button>
+          </div>
+        </div>
+      )}
+
       {/* Product Table */}
       <div className="overflow-x-auto rounded-xl border border-ibz-border bg-ibz-card">
         <table className="w-full text-left text-xs">
           <thead className="border-b border-ibz-border bg-ibz-secondary text-ibz-muted">
             <tr>
+              <th className="p-3 w-8">
+                <input
+                  type="checkbox"
+                  checked={products.length > 0 && selectedIds.length === products.length}
+                  onChange={(e) => setSelectedIds(e.target.checked ? products.map((p) => p.id) : [])}
+                  className="accent-ibz-gold"
+                />
+              </th>
               <th className="p-3">Product</th>
               <th className="p-3">Brand</th>
               <th className="p-3">SKUs / Price</th>
@@ -234,20 +310,34 @@ export default function SellerProductsPage() {
           </thead>
           <tbody className="divide-y divide-ibz-border">
             {loading ? (
-              <tr><td colSpan={6} className="p-6 text-center text-ibz-muted">Loading...</td></tr>
+              <tr><td colSpan={7} className="p-6 text-center text-ibz-muted">Loading...</td></tr>
             ) : products.map((p) => {
               const v = p.variants?.[0];
               const avail = (p.variants ?? []).reduce((s, vr) => s + (vr.inventory?.available_stock ?? 0), 0);
+              const checked = selectedIds.includes(p.id);
               return (
                 <tr key={p.id}>
+                  <td className="p-3">
+                    <input
+                      type="checkbox"
+                      checked={checked}
+                      onChange={(e) =>
+                        setSelectedIds((prev) => (e.target.checked ? [...prev, p.id] : prev.filter((x) => x !== p.id)))
+                      }
+                      className="accent-ibz-gold"
+                    />
+                  </td>
                   <td className="p-3 font-semibold text-white">{p.name}</td>
                   <td className="p-3 text-ibz-muted">{p.brand}</td>
                   <td className="p-3">{v ? `${v.sku} — ${formatINR(v.selling_price_paise)}` : '—'}</td>
                   <td className="p-3">{avail}</td>
-                  <td className="p-3">{p.is_active ? <span className="text-ibz-success">Active</span> : <span className="text-ibz-muted">Inactive</span>}</td>
+                  <td className="p-3">{p.is_active ? <span className="text-ibz-success">Published</span> : <span className="text-ibz-muted">Draft</span>}</td>
                   <td className="p-3 text-right space-x-2">
                     <button type="button" onClick={() => void toggleActive(p)} className="text-ibz-gold hover:underline">
-                      {p.is_active ? 'Deactivate' : 'Activate'}
+                      {p.is_active ? 'Unpublish' : 'Publish'}
+                    </button>
+                    <button type="button" onClick={() => void duplicateProduct(p)} className="text-white hover:underline">
+                      Duplicate
                     </button>
                     <button type="button" onClick={() => void archiveProduct(p)} className="text-red-400 hover:underline">
                       Archive

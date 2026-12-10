@@ -7,7 +7,7 @@
 }
 
 body {
-  background-color: #080808;
+  background-color: #000000;
   color: #ffffff;
   font-feature-settings: 'cv02', 'cv03', 'cv04', 'cv11';
 }
@@ -19,7 +19,7 @@ body {
 }
 
 ::-webkit-scrollbar-track {
-  background: #080808;
+  background: #000000;
 }
 
 ::-webkit-scrollbar-thumb {

@@ -68,8 +68,14 @@ export default function ReadyToDispatchPage() {
                   <Link href={`/seller/orders/${o.id}`} className="rounded-lg border border-ibz-border px-3 py-1.5 text-xs text-white hover:border-ibz-gold">
                     View Order
                   </Link>
+                  <a href={`/api/orders/${o.id}/invoice?format=packing`} target="_blank" rel="noreferrer" className="rounded-lg border border-ibz-border px-3 py-1.5 text-xs text-white hover:border-ibz-gold">
+                    Packing Slip
+                  </a>
+                  <a href={`/api/orders/${o.id}/invoice?format=label`} target="_blank" rel="noreferrer" className="rounded-lg border border-ibz-border px-3 py-1.5 text-xs text-white hover:border-ibz-gold">
+                    Shipping Label
+                  </a>
                   <a href={`/api/orders/${o.id}/invoice`} target="_blank" rel="noreferrer" className="rounded-lg border border-ibz-border px-3 py-1.5 text-xs text-white hover:border-ibz-gold">
-                    Print Packing Summary / Invoice
+                    A4 Invoice
                   </a>
                   <Link href={`/seller/shipments?dispatchOrderId=${o.id}`} className="rounded-lg bg-ibz-gold px-4 py-1.5 text-xs font-semibold text-black">
                     Dispatch Order

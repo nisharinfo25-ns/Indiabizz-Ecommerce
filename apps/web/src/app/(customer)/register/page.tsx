@@ -10,6 +10,7 @@ export default function CustomerRegisterPage() {
   const [email, setEmail] = useState('');
   const [phone, setPhone] = useState('');
   const [password, setPassword] = useState('');
+  const [confirmPassword, setConfirmPassword] = useState('');
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const [success, setSuccess] = useState<string | null>(null);
@@ -18,6 +19,11 @@ export default function CustomerRegisterPage() {
     e.preventDefault();
     setError(null);
     setSuccess(null);
+
+    if (password !== confirmPassword) {
+      setError('Password and Confirm Password do not match.');
+      return;
+    }
 
     const parsed = registerCustomerSchema.safeParse({ fullName, email, phone, password });
     if (!parsed.success) {
@@ -40,7 +46,7 @@ export default function CustomerRegisterPage() {
         },
       });
       if (signErr) throw signErr;
-      setSuccess('Account created! Please check your email inbox to verify your email address before signing in.');
+      setSuccess('Account created! Check your email inbox to verify your address, or sign in directly if verification is disabled.');
     } catch (err) {
       setError(err instanceof Error ? err.message : 'Registration failed.');
     } finally {
@@ -65,16 +71,6 @@ export default function CustomerRegisterPage() {
           />
         </div>
         <div>
-          <label className="block text-xs font-medium text-ibz-muted">Email</label>
-          <input
-            type="email"
-            required
-            value={email}
-            onChange={(e) => setEmail(e.target.value)}
-            className="mt-1 w-full rounded-lg border border-ibz-border bg-ibz-secondary px-3 py-2 text-sm text-white focus:border-ibz-gold focus:outline-none"
-          />
-        </div>
-        <div>
           <label className="block text-xs font-medium text-ibz-muted">Mobile Number (10 digits)</label>
           <input
             type="tel"
@@ -86,6 +82,16 @@ export default function CustomerRegisterPage() {
           />
         </div>
         <div>
+          <label className="block text-xs font-medium text-ibz-muted">Email Address</label>
+          <input
+            type="email"
+            required
+            value={email}
+            onChange={(e) => setEmail(e.target.value)}
+            className="mt-1 w-full rounded-lg border border-ibz-border bg-ibz-secondary px-3 py-2 text-sm text-white focus:border-ibz-gold focus:outline-none"
+          />
+        </div>
+        <div>
           <label className="block text-xs font-medium text-ibz-muted">Password (min 8 chars)</label>
           <input
             type="password"
@@ -93,6 +99,17 @@ export default function CustomerRegisterPage() {
             minLength={8}
             value={password}
             onChange={(e) => setPassword(e.target.value)}
+            className="mt-1 w-full rounded-lg border border-ibz-border bg-ibz-secondary px-3 py-2 text-sm text-white focus:border-ibz-gold focus:outline-none"
+          />
+        </div>
+        <div>
+          <label className="block text-xs font-medium text-ibz-muted">Confirm Password</label>
+          <input
+            type="password"
+            required
+            minLength={8}
+            value={confirmPassword}
+            onChange={(e) => setConfirmPassword(e.target.value)}
             className="mt-1 w-full rounded-lg border border-ibz-border bg-ibz-secondary px-3 py-2 text-sm text-white focus:border-ibz-gold focus:outline-none"
           />
         </div>

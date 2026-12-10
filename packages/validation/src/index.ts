@@ -61,17 +61,48 @@ export const loginSchema = z.object({
 export const addressSchema = z.object({
   label: z.string().trim().min(1).max(40).default('Home'),
   recipient_name: z.string().trim().min(2, 'Recipient name is required').max(120),
-  mobile_number: z.string().trim().regex(/^[6-9][0-9]{9}$/, 'Valid 10-digit mobile number required'),
+  mobile_number: z.string().trim().regex(/^[6-9][0-9]{9}$/, 'Valid 10-digit Indian mobile number required'),
+  alternate_mobile_number: z.string().trim().regex(/^[6-9][0-9]{9}$/, 'Valid 10-digit mobile number required').optional().nullable().or(z.literal('')),
   email: z.string().trim().email('Valid email is required'),
   door_number: z.string().trim().min(1, 'Door / flat number is required').max(60),
   street: z.string().trim().min(2, 'Street is required').max(160),
   area: z.string().trim().min(2, 'Area / locality is required').max(160),
   landmark: z.string().trim().max(160).optional().nullable(),
   city: z.string().trim().min(2, 'City is required').max(100),
+  district: z.string().trim().max(100).optional().default(''),
   state: z.string().trim().min(2, 'State is required').max(100),
-  pincode: z.string().trim().regex(/^[0-9]{6}$/, 'Enter a valid 6-digit pincode'),
+  pincode: z.string().trim().regex(/^[0-9]{6}$/, 'Enter a valid 6-digit Indian PIN code'),
+  address_type: z.enum(['Home', 'Work', 'Other']).optional().default('Home'),
   is_default: z.boolean().optional().default(false),
 });
+
+export const bulkListingRowSchema = z
+  .object({
+    SKU: z.string().trim().min(2, 'SKU is required').max(64),
+    Product_Name: z.string().trim().min(2, 'Product Name is required').max(200),
+    Brand: z.string().trim().min(1, 'Brand is required').max(100),
+    Category: z.string().trim().min(2, 'Category is required').max(120),
+    Subcategory: z.string().trim().optional().default(''),
+    Short_Description: z.string().trim().max(500).optional().default(''),
+    Description: z.string().trim().max(5000).optional().default(''),
+    MRP: z.coerce.number().positive('MRP must be > 0'),
+    Selling_Price: z.coerce.number().positive('Selling price must be > 0'),
+    Stock: z.coerce.number().int().min(0, 'Stock cannot be negative'),
+    Colour: z.string().trim().optional().default(''),
+    Size: z.string().trim().optional().default(''),
+    Variant_SKU: z.string().trim().optional().default(''),
+    Weight: z.coerce.number().min(0).optional().default(0),
+    Shipping_Charge: z.coerce.number().min(0).optional().default(0),
+    Main_Image: z.string().trim().optional().default(''),
+    Additional_Images: z.string().trim().optional().default(''),
+    Specifications: z.string().trim().optional().default(''),
+    Product_Status: z.string().trim().optional().default('Published'),
+    Featured: z.string().trim().optional().default('false'),
+  })
+  .refine((r) => r.Selling_Price <= r.MRP, {
+    message: 'Selling Price cannot exceed MRP',
+    path: ['Selling_Price'],
+  });
 
 export const checkoutOrderSchema = z.object({
   idempotencyKey: z.string().trim().min(8).max(100),

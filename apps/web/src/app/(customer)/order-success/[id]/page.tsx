@@ -28,7 +28,7 @@ export default async function OrderSuccessPage({
             Total Amount: <strong className="text-white">{formatINR(order.total_paise)}</strong>
           </p>
           <p className="mt-4 rounded-lg border border-ibz-gold/40 bg-ibz-gold/10 p-3 text-xs text-ibz-gold-light">
-            Payment will be requested after the seller confirms your order and verifies stock availability.
+            Your order has been placed successfully. Please wait for seller confirmation and payment instructions.
           </p>
         </>
       ) : (

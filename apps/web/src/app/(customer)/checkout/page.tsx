@@ -209,7 +209,7 @@ function CheckoutInner() {
         <h1 className="text-2xl font-bold text-white">Checkout</h1>
 
         <div className="rounded-xl border border-ibz-gold/50 bg-ibz-gold/10 p-4 text-sm font-medium text-ibz-gold-light">
-          Place your order now. Payment will be requested after the seller confirms your order.
+          Place your order now. After placing your order, please wait for seller confirmation and manual UPI payment instructions.
         </div>
 
         {addresses.length > 0 && (

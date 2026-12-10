@@ -8,12 +8,17 @@ import {
   Heart,
   Home,
   LayoutGrid,
+  LogOut,
+  Menu,
   Package,
   Search,
   ShoppingCart,
   User,
+  X,
 } from 'lucide-react';
+import { getGuestCart } from '@customer/lib/guest-cart';
 import { getBrowserSupabaseClient, isSupabaseConfigured } from '@/lib/supabase/browser';
+import { InstallAppButton } from './PwaManager';
 
 interface StoreFooterInfo {
   business_name?: string;
@@ -35,9 +40,13 @@ export function CustomerShell({
   const [cartCount, setCartCount] = useState(0);
   const [unreadNotifications, setUnreadNotifications] = useState(0);
   const [isLoggedIn, setIsLoggedIn] = useState(false);
+  const [drawerOpen, setDrawerOpen] = useState(false);
 
   useEffect(() => {
-    if (!isSupabaseConfigured()) return;
+    if (!isSupabaseConfigured()) {
+      setCartCount(getGuestCart().reduce((s, i) => s + i.quantity, 0));
+      return;
+    }
     const supabase = getBrowserSupabaseClient();
 
     async function loadHeaderCounts() {
@@ -46,7 +55,7 @@ export function CustomerShell({
       } = await supabase.auth.getUser();
       setIsLoggedIn(Boolean(user));
       if (!user) {
-        setCartCount(0);
+        setCartCount(getGuestCart().reduce((s, i) => s + i.quantity, 0));
         setUnreadNotifications(0);
         return;
       }
@@ -85,7 +94,14 @@ export function CustomerShell({
       router.push('/products');
       return;
     }
-    router.push(`/search?q=${encodeURIComponent(q)}`);
+    router.push(`/products?q=${encodeURIComponent(q)}`);
+  }
+
+  async function handleLogout() {
+    await getBrowserSupabaseClient().auth.signOut();
+    setDrawerOpen(false);
+    router.push('/');
+    router.refresh();
   }
 
   return (
@@ -93,13 +109,19 @@ export function CustomerShell({
       {/* Header */}
       <header className="sticky top-0 z-40 border-b border-ibz-border bg-ibz-secondary/95 backdrop-blur">
         <div className="mx-auto flex max-w-7xl items-center justify-between gap-3 px-4 py-3">
-          <Link href="/" className="flex shrink-0 items-center gap-2" aria-label="INDIABIZZ Home">
-            <img
-              src="/brand/logo.png"
-              alt="INDIABIZZ"
-              className="h-9 w-auto object-contain sm:h-10"
-            />
-          </Link>
+          <div className="flex items-center gap-2">
+            <button
+              type="button"
+              onClick={() => setDrawerOpen(true)}
+              aria-label="Open menu"
+              className="rounded-lg border border-ibz-border bg-ibz-card p-2 text-ibz-muted hover:text-ibz-gold lg:hidden"
+            >
+              <Menu className="h-4 w-4" />
+            </button>
+            <Link href="/" className="flex shrink-0 items-center gap-2" aria-label="INDIABIZZ Home">
+              <img src="/brand/logo.png" alt="INDIABIZZ" className="h-9 w-auto object-contain sm:h-10" />
+            </Link>
+          </div>
 
           <form onSubmit={handleSearchSubmit} className="hidden max-w-md flex-1 md:flex">
             <div className="relative w-full">
@@ -108,26 +130,29 @@ export function CustomerShell({
                 type="search"
                 value={searchQuery}
                 onChange={(e) => setSearchQuery(e.target.value)}
-                placeholder="Search products, brands, categories..."
+                placeholder="Search by product, SKU, brand, category..."
                 aria-label="Search products"
                 className="w-full rounded-lg border border-ibz-border bg-ibz-card py-2 pl-9 pr-4 text-sm text-white placeholder:text-ibz-muted focus:border-ibz-gold focus:outline-none"
               />
             </div>
           </form>
 
-          <nav className="flex items-center gap-2 sm:gap-4" aria-label="Customer Navigation">
-            <Link
-              href="/categories"
-              className="hidden text-sm font-medium text-ibz-muted hover:text-ibz-gold lg:inline-block"
-            >
+          <nav className="flex items-center gap-2 sm:gap-3" aria-label="Customer Navigation">
+            <Link href="/products" className="hidden text-xs font-medium text-ibz-muted hover:text-ibz-gold lg:inline-block">
+              All Products
+            </Link>
+            <Link href="/categories" className="hidden text-xs font-medium text-ibz-muted hover:text-ibz-gold lg:inline-block">
               Categories
             </Link>
-            <Link
-              href="/products"
-              className="hidden text-sm font-medium text-ibz-muted hover:text-ibz-gold lg:inline-block"
-            >
-              Shop
+            <Link href="/products?new=1" className="hidden text-xs font-medium text-ibz-muted hover:text-ibz-gold xl:inline-block">
+              New Arrivals
             </Link>
+            <Link href="/products?offers=1" className="hidden text-xs font-medium text-ibz-muted hover:text-ibz-gold xl:inline-block">
+              Offers
+            </Link>
+
+            <InstallAppButton compact className="hidden sm:inline-flex items-center gap-1.5 rounded-lg border border-ibz-gold/40 bg-ibz-card px-2.5 py-1.5 text-xs font-semibold text-ibz-gold hover:bg-ibz-gold hover:text-black" />
+
             <Link
               href="/wishlist"
               aria-label="Wishlist"
@@ -159,12 +184,30 @@ export function CustomerShell({
                 </span>
               )}
             </Link>
-            <Link
-              href={isLoggedIn ? '/orders' : '/login'}
-              className="hidden rounded-lg border border-ibz-gold/40 bg-ibz-gold px-3 py-1.5 text-xs font-semibold text-black hover:bg-ibz-gold-light sm:inline-block"
-            >
-              {isLoggedIn ? 'My Orders' : 'Sign In'}
-            </Link>
+            {isLoggedIn ? (
+              <div className="hidden items-center gap-2 sm:flex">
+                <Link
+                  href="/orders"
+                  className="rounded-lg border border-ibz-gold/40 bg-ibz-gold px-3 py-1.5 text-xs font-semibold text-black hover:bg-ibz-gold-light"
+                >
+                  My Orders
+                </Link>
+                <Link
+                  href="/account/profile"
+                  aria-label="My Profile"
+                  className="rounded-lg border border-ibz-border bg-ibz-card p-2 text-ibz-muted hover:text-ibz-gold"
+                >
+                  <User className="h-4 w-4" />
+                </Link>
+              </div>
+            ) : (
+              <Link
+                href="/login"
+                className="rounded-lg border border-ibz-gold/40 bg-ibz-gold px-3 py-1.5 text-xs font-semibold text-black hover:bg-ibz-gold-light"
+              >
+                Sign In
+              </Link>
+            )}
           </nav>
         </div>
 
@@ -176,13 +219,73 @@ export function CustomerShell({
               type="search"
               value={searchQuery}
               onChange={(e) => setSearchQuery(e.target.value)}
-              placeholder="Search products, brands..."
+              placeholder="Search products, SKU, brands..."
               aria-label="Search products mobile"
               className="w-full rounded-lg border border-ibz-border bg-ibz-card py-1.5 pl-9 pr-3 text-sm text-white placeholder:text-ibz-muted focus:border-ibz-gold focus:outline-none"
             />
           </form>
         </div>
       </header>
+
+      {/* Slide-out Customer Navigation Drawer */}
+      {drawerOpen && (
+        <div className="fixed inset-0 z-50 flex">
+          <div className="flex w-72 flex-col border-r border-ibz-border bg-ibz-secondary p-4">
+            <div className="flex items-center justify-between border-b border-ibz-border pb-3">
+              <img src="/brand/logo.png" alt="INDIABIZZ" className="h-8 w-auto" />
+              <button type="button" onClick={() => setDrawerOpen(false)} className="text-ibz-muted hover:text-white">
+                <X className="h-5 w-5" />
+              </button>
+            </div>
+            <div className="mt-3 flex-1 space-y-1 overflow-y-auto text-sm">
+              {[
+                ['/', 'Home'],
+                ['/products', 'All Products'],
+                ['/categories', 'Categories'],
+                ['/products?new=1', 'New Arrivals'],
+                ['/products?offers=1', 'Offers'],
+                ['/wishlist', 'Wishlist'],
+                ['/cart', `My Cart (${cartCount})`],
+                ['/orders', 'My Orders'],
+                ['/account/addresses', 'Saved Addresses'],
+                ['/notifications', `Notifications (${unreadNotifications})`],
+                ['/account/profile', 'My Profile'],
+                ['/support', 'Customer Support'],
+              ].map(([href, label]) => (
+                <Link
+                  key={href}
+                  href={href!}
+                  onClick={() => setDrawerOpen(false)}
+                  className="block rounded-lg px-3 py-2 text-ibz-muted hover:bg-ibz-card hover:text-ibz-gold"
+                >
+                  {label}
+                </Link>
+              ))}
+              <div className="pt-2">
+                <InstallAppButton className="flex w-full items-center justify-center gap-2 rounded-lg border border-ibz-gold/50 bg-ibz-card py-2 text-xs font-semibold text-ibz-gold" />
+              </div>
+              {isLoggedIn ? (
+                <button
+                  type="button"
+                  onClick={() => void handleLogout()}
+                  className="mt-2 flex w-full items-center gap-2 rounded-lg px-3 py-2 text-red-400 hover:bg-red-500/10"
+                >
+                  <LogOut className="h-4 w-4" /> Logout
+                </button>
+              ) : (
+                <Link
+                  href="/login"
+                  onClick={() => setDrawerOpen(false)}
+                  className="mt-2 block rounded-lg bg-ibz-gold py-2 text-center text-xs font-semibold text-black"
+                >
+                  Sign In / Register
+                </Link>
+              )}
+            </div>
+          </div>
+          <button type="button" onClick={() => setDrawerOpen(false)} className="flex-1 bg-black/75" aria-label="Close drawer" />
+        </div>
+      )}
 
       {/* Main Content */}
       <main className="mx-auto w-full max-w-7xl flex-1 px-4 py-6 pb-24 md:pb-10">{children}</main>
@@ -193,30 +296,36 @@ export function CustomerShell({
           <div>
             <img src="/brand/logo.png" alt="INDIABIZZ" className="h-10 w-auto object-contain" />
             <p className="mt-3 text-sm text-ibz-muted">
-              Official direct-to-consumer store. Verified quality, transparent manual UPI verification, and reliable dispatch.
+              Official direct-to-consumer store. Verified quality, transparent manual UPI verification, and reliable courier dispatch.
             </p>
+            <div className="mt-4">
+              <InstallAppButton />
+            </div>
           </div>
           <div>
             <h3 className="text-sm font-semibold uppercase tracking-wider text-ibz-gold">Shop</h3>
             <ul className="mt-3 space-y-2 text-sm text-ibz-muted">
               <li><Link href="/products" className="hover:text-white">All Products</Link></li>
               <li><Link href="/categories" className="hover:text-white">Categories</Link></li>
+              <li><Link href="/products?new=1" className="hover:text-white">New Arrivals</Link></li>
+              <li><Link href="/products?offers=1" className="hover:text-white">Offers</Link></li>
               <li><Link href="/wishlist" className="hover:text-white">Wishlist</Link></li>
-              <li><Link href="/cart" className="hover:text-white">Shopping Cart</Link></li>
+              <li><Link href="/cart" className="hover:text-white">My Cart</Link></li>
             </ul>
           </div>
           <div>
-            <h3 className="text-sm font-semibold uppercase tracking-wider text-ibz-gold">Customer Care</h3>
+            <h3 className="text-sm font-semibold uppercase tracking-wider text-ibz-gold">Account &amp; Care</h3>
             <ul className="mt-3 space-y-2 text-sm text-ibz-muted">
               <li><Link href="/orders" className="hover:text-white">My Orders</Link></li>
               <li><Link href="/account/profile" className="hover:text-white">My Profile</Link></li>
               <li><Link href="/account/addresses" className="hover:text-white">Saved Addresses</Link></li>
-              <li><Link href="/support" className="hover:text-white">Contact &amp; Support</Link></li>
+              <li><Link href="/notifications" className="hover:text-white">Notifications</Link></li>
+              <li><Link href="/support" className="hover:text-white">Customer Support</Link></li>
               <li><Link href="/policies" className="hover:text-white">Business Policies</Link></li>
             </ul>
           </div>
           <div>
-            <h3 className="text-sm font-semibold uppercase tracking-wider text-ibz-gold">Contact</h3>
+            <h3 className="text-sm font-semibold uppercase tracking-wider text-ibz-gold">Business Info</h3>
             <div className="mt-3 space-y-1.5 text-sm text-ibz-muted">
               <p className="font-medium text-white">{storeInfo?.business_name || 'INDIABIZZ'}</p>
               {storeInfo?.business_address && <p>{storeInfo.business_address}</p>}
@@ -230,7 +339,7 @@ export function CustomerShell({
         </div>
       </footer>
 
-      {/* Mobile Bottom Navigation (Home, Categories, Cart, My Orders, Account) */}
+      {/* Mobile Bottom Navigation */}
       <nav
         aria-label="Mobile Bottom Navigation"
         className="fixed bottom-0 left-0 right-0 z-40 grid grid-cols-5 border-t border-ibz-border bg-ibz-secondary/95 backdrop-blur md:hidden"

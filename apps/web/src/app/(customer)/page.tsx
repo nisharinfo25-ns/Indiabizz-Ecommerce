@@ -1,6 +1,7 @@
 import Link from 'next/link';
 import { IndiabizzApiClient } from '@indiabizz/api-client';
 import { ProductCard } from '@customer/components/ProductCard';
+import { RecentlyViewedShelf } from '@customer/components/RecentlyViewedShelf';
 import { getServerSupabaseClient, isServerSupabaseConfigured } from '@/lib/supabase/server';
 import { ArrowRight, ShieldCheck, Truck, Wallet } from 'lucide-react';
 import type { Banner, Category, Product, StoreSettings } from '@indiabizz/shared-types';
@@ -12,9 +13,9 @@ export default async function HomePage() {
   let categories: Category[] = [];
   let featured: Product[] = [];
   let newArrivals: Product[] = [];
+  let trending: Product[] = [];
   let bestSellers: Product[] = [];
   let specialOffers: Product[] = [];
-  let relatedProducts: Product[] = [];
   let store: StoreSettings | null = null;
   const configured = isServerSupabaseConfigured();
 
@@ -22,11 +23,12 @@ export default async function HomePage() {
     try {
       const supabase = await getServerSupabaseClient();
       const client = new IndiabizzApiClient(supabase);
-      const [b, c, f, n, bs, so, st] = await Promise.all([
+      const [b, c, f, n, tr, bs, so, st] = await Promise.all([
         client.listBanners(false),
         client.listCategories(false),
         client.listProducts({ featuredOnly: true, pageSize: 8 }),
         client.listProducts({ newArrivalsOnly: true, pageSize: 8 }),
+        client.listProducts({ trendingOnly: true, pageSize: 8 }),
         client.listProducts({ bestSellersOnly: true, pageSize: 8 }),
         client.listProducts({ specialOffersOnly: true, pageSize: 8 }),
         client.getStoreSettings(),
@@ -35,17 +37,12 @@ export default async function HomePage() {
       categories = c;
       featured = f.items;
       newArrivals = n.items;
+      trending = tr.items;
       bestSellers = bs.items;
       specialOffers = so.items;
       store = st;
-
-      const topCategory = categories.find((cat) => !cat.parent_id);
-      if (topCategory) {
-        const rel = await client.listProducts({ categoryId: topCategory.id, pageSize: 4 });
-        relatedProducts = rel.items;
-      }
     } catch {
-      // Render clean unpopulated state when DB is not yet migrated
+      // Clean unpopulated state
     }
   }
 
@@ -54,7 +51,7 @@ export default async function HomePage() {
 
   return (
     <div className="space-y-12">
-      {/* Dynamic Promotional Hero Banner */}
+      {/* Dynamic Promotional Banner Slider */}
       <section className="overflow-hidden rounded-2xl border border-ibz-border bg-ibz-secondary">
         {heroBanner ? (
           <div className="grid items-center gap-6 p-6 md:grid-cols-2 md:p-10">
@@ -95,7 +92,7 @@ export default async function HomePage() {
                 Verified Quality. Direct Seller Trust.
               </h1>
               <p className="text-sm text-ibz-muted sm:text-base">
-                Browse curated categories, place orders confidently, pay via seller-verified UPI after order confirmation, and track your courier dispatch.
+                Explore curated multi-category products, place orders seamlessly, pay via seller-verified UPI after order acceptance, and track courier dispatch.
               </p>
               <div className="flex flex-wrap gap-3 pt-2">
                 <Link
@@ -119,14 +116,14 @@ export default async function HomePage() {
         )}
       </section>
 
-      {/* Secondary Banners */}
+      {/* Secondary Banner Strip */}
       {banners.length > 1 && (
-        <section className="grid gap-4 sm:grid-cols-2">
-          {banners.slice(1, 3).map((b) => (
+        <section className="flex gap-4 overflow-x-auto pb-1">
+          {banners.slice(1).map((b) => (
             <Link
               key={b.id}
               href={b.target_url || '/products'}
-              className="group flex items-center justify-between gap-4 rounded-xl border border-ibz-border bg-ibz-card p-5 hover:border-ibz-gold/60"
+              className="group flex min-w-[280px] flex-1 items-center justify-between gap-4 rounded-xl border border-ibz-border bg-ibz-card p-5 hover:border-ibz-gold/60"
             >
               <div>
                 <h2 className="text-base font-bold text-white group-hover:text-ibz-gold">{b.title}</h2>
@@ -157,7 +154,7 @@ export default async function HomePage() {
           <div>
             <h3 className="text-sm font-semibold text-white">Direct Verified UPI</h3>
             <p className="mt-0.5 text-xs text-ibz-muted">
-              Pay directly via UPI only after seller confirmation—no middlemen gateways.
+              Pay directly via UPI only after seller confirmation.
             </p>
           </div>
         </div>
@@ -166,7 +163,7 @@ export default async function HomePage() {
           <div>
             <h3 className="text-sm font-semibold text-white">Verified Courier Dispatch</h3>
             <p className="mt-0.5 text-xs text-ibz-muted">
-              Official AWB tracking links and transparent photo-backed delivery verification.
+              Manual courier tracking links and photo-backed delivery confirmation.
             </p>
           </div>
         </div>
@@ -189,11 +186,7 @@ export default async function HomePage() {
                 className="group rounded-xl border border-ibz-border bg-ibz-card p-4 text-center hover:border-ibz-gold"
               >
                 {cat.image_url ? (
-                  <img
-                    src={cat.image_url}
-                    alt={cat.name}
-                    className="mx-auto h-16 w-16 rounded-lg object-cover"
-                  />
+                  <img src={cat.image_url} alt={cat.name} className="mx-auto h-16 w-16 rounded-lg object-cover" />
                 ) : (
                   <div className="mx-auto flex h-16 w-16 items-center justify-center rounded-lg bg-ibz-secondary text-lg font-bold text-ibz-gold">
                     {cat.name.slice(0, 2).toUpperCase()}
@@ -207,7 +200,7 @@ export default async function HomePage() {
           </div>
         ) : (
           <div className="rounded-xl border border-ibz-border bg-ibz-card p-6 text-center text-sm text-ibz-muted">
-            Categories added from the Seller Portal will appear here automatically.
+            Categories managed from the Seller Portal will appear here automatically.
           </div>
         )}
       </section>
@@ -216,9 +209,9 @@ export default async function HomePage() {
       {[
         { title: 'Featured Products', items: featured, href: '/products?featured=1' },
         { title: 'New Arrivals', items: newArrivals, href: '/products?new=1' },
+        { title: 'Trending Products', items: trending, href: '/products?sort=popular' },
         { title: 'Best Sellers', items: bestSellers, href: '/products?bestsellers=1' },
         { title: 'Special Offers', items: specialOffers, href: '/products?offers=1' },
-        { title: 'More From Top Categories', items: relatedProducts, href: '/products' },
       ].map((shelf) =>
         shelf.items.length > 0 ? (
           <section key={shelf.title} className="space-y-4">
@@ -237,11 +230,13 @@ export default async function HomePage() {
         ) : null
       )}
 
+      <RecentlyViewedShelf />
+
       {/* Contact Info Card */}
       <section className="rounded-2xl border border-ibz-border bg-ibz-card p-6">
         <div className="flex flex-col justify-between gap-4 sm:flex-row sm:items-center">
           <div>
-            <h2 className="text-lg font-bold text-white">Need Assistance?</h2>
+            <h2 className="text-lg font-bold text-white">Customer Support</h2>
             <p className="mt-1 text-sm text-ibz-muted">
               {store?.support_info || 'Reach our support team for order queries, verification assistance, or policy information.'}
             </p>
