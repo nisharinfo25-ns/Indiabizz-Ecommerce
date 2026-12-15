@@ -21,7 +21,15 @@ const ERROR_MESSAGES: Record<string, string> = {
 };
 
 export function toUserFriendlyError(err: unknown): { message: string; status: number } {
-  const raw = err instanceof Error ? err.message : String(err);
+  const raw =
+    err instanceof Error
+      ? err.message
+      : typeof err === 'object' &&
+          err !== null &&
+          'message' in err &&
+          typeof (err as { message: unknown }).message === 'string'
+        ? (err as { message: string }).message
+        : String(err);
 
   if (raw.startsWith('INSUFFICIENT_STOCK:')) {
     const sku = raw.split(':')[1] || '';
