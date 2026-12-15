@@ -31,7 +31,12 @@ export async function POST(req: NextRequest) {
 
     return NextResponse.json({ order }, { status: 201 });
   } catch (err) {
+    const requestId = crypto.randomUUID();
+    console.error(`[POST /api/orders] requestId=${requestId}`, err);
     const { message, status } = toUserFriendlyError(err);
-    return NextResponse.json({ error: message }, { status });
+    return NextResponse.json(
+      { success: false, message, error: message, requestId },
+      { status }
+    );
   }
 }

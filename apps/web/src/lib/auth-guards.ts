@@ -25,7 +25,9 @@ export async function getAuthContext(): Promise<AuthContext | null> {
     supabase.auth.mfa.listFactors(),
   ]);
 
-  if (!profile?.is_active) return null;
+  if (profile && profile.is_active === false) {
+    throw new Error('FORBIDDEN');
+  }
 
   const activeRoles = (roles ?? []).filter((r) => r.is_active).map((r) => r.role);
   const verifiedTotp = (factors?.totp ?? []).some((f) => f.status === 'verified');

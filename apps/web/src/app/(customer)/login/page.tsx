@@ -1,12 +1,11 @@
-'use client';
+﻿'use client';
 
 import Link from 'next/link';
 import { useRouter, useSearchParams } from 'next/navigation';
-import { useState, Suspense } from 'react';
+import { Suspense, useState } from 'react';
 import { IndiabizzApiClient } from '@indiabizz/api-client';
-import { loginSchema } from '@indiabizz/validation';
 import { sanitizeInternalRedirect } from '@indiabizz/business-logic';
-import { mergeGuestCartToDatabase } from '@customer/lib/guest-cart';
+import { mergeGuestCartToDatabase, mergeGuestWishlistToDatabase } from '@customer/lib/guest-cart';
 import { formatAuthClientError, getBrowserSupabaseClient } from '@/lib/supabase/browser';
 
 function UnifiedLoginInner() {
@@ -14,28 +13,41 @@ function UnifiedLoginInner() {
   const searchParams = useSearchParams();
   const nextPath = sanitizeInternalRedirect(searchParams.get('next'), '/');
 
-  const [email, setEmail] = useState('');
+  const [identifier, setIdentifier] = useState('');
   const [password, setPassword] = useState('');
   const [mfaFactorId, setMfaFactorId] = useState<string | null>(null);
   const [totpCode, setTotpCode] = useState('');
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
 
+  async function resolveIdentifier(value: string): Promise<string> {
+    const trimmed = value.trim();
+    if (trimmed.includes('@')) return trimmed.toLowerCase();
+    const res = await fetch('/api/auth/resolve-identifier', {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ identifier: trimmed }),
+    });
+    const payload = (await res.json().catch(() => ({}))) as { email?: string | null };
+    return (payload.email || `${trimmed.toLowerCase()}@invalid.local`).trim().toLowerCase();
+  }
+
   async function onSubmit(e: React.FormEvent) {
     e.preventDefault();
     setError(null);
-    const parsed = loginSchema.safeParse({ email, password });
-    if (!parsed.success) {
-      setError(parsed.error.issues[0]?.message || 'Enter valid credentials.');
+    const cleanId = identifier.trim();
+    if (!cleanId || !password) {
+      setError('Enter valid credentials.');
       return;
     }
 
     setBusy(true);
     try {
+      const email = await resolveIdentifier(cleanId);
       const supabase = getBrowserSupabaseClient();
       const { error: authErr } = await supabase.auth.signInWithPassword({
-        email: parsed.data.email,
-        password: parsed.data.password,
+        email,
+        password,
       });
       if (authErr) throw authErr;
 
@@ -64,13 +76,18 @@ function UnifiedLoginInner() {
         } catch {
           // Guest cart merge failures should not block customer sign-in.
         }
+        try {
+          await mergeGuestWishlistToDatabase(supabase, me.userId);
+        } catch {
+          // Guest wishlist merge failures should not block customer sign-in.
+        }
       }
 
       const customerTarget = nextPath.startsWith('/seller') ? '/' : nextPath;
       router.replace(customerTarget);
       router.refresh();
-    } catch (err) {
-      setError(formatAuthClientError(err, 'Unable to sign in.'));
+    } catch {
+      setError('Invalid credentials. Please try again.');
     } finally {
       setBusy(false);
     }
@@ -105,19 +122,19 @@ function UnifiedLoginInner() {
       <div className="mb-5 flex flex-col items-center text-center">
         <img src="/brand/logo.png" alt="INDIABIZZ" className="h-10 w-auto object-contain" />
         <h1 className="mt-3 text-2xl font-bold text-white">Sign In to INDIABIZZ</h1>
-        <p className="mt-1 text-xs text-ibz-muted">Enter your registered email and password to continue.</p>
+        <p className="mt-1 text-xs text-ibz-muted">Use your email or user ID and password to continue.</p>
       </div>
 
       {!mfaFactorId ? (
         <form onSubmit={onSubmit} className="space-y-4">
           <div>
-            <label className="block text-xs font-medium text-ibz-muted">Email Address</label>
+            <label className="block text-xs font-medium text-ibz-muted">Email or User ID</label>
             <input
-              type="email"
+              type="text"
               required
-              autoComplete="email"
-              value={email}
-              onChange={(e) => setEmail(e.target.value)}
+              autoComplete="username"
+              value={identifier}
+              onChange={(e) => setIdentifier(e.target.value)}
               className="mt-1 w-full rounded-lg border border-ibz-border bg-ibz-secondary px-3 py-2 text-sm text-white focus:border-ibz-gold focus:outline-none"
             />
           </div>
@@ -184,3 +201,4 @@ export default function UnifiedLoginPage() {
     </Suspense>
   );
 }
+

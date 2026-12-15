@@ -320,8 +320,13 @@ export function CustomerShell({
               <li><Link href="/account/profile" className="hover:text-white">My Profile</Link></li>
               <li><Link href="/account/addresses" className="hover:text-white">Saved Addresses</Link></li>
               <li><Link href="/notifications" className="hover:text-white">Notifications</Link></li>
-              <li><Link href="/support" className="hover:text-white">Customer Support</Link></li>
-              <li><Link href="/policies" className="hover:text-white">Business Policies</Link></li>
+              <li><Link href="/support" className="hover:text-white">Contact Us</Link></li>
+              <li><Link href="/policies#about" className="hover:text-white">About Us</Link></li>
+              <li><Link href="/policies#shipping" className="hover:text-white">Shipping Policy</Link></li>
+              <li><Link href="/policies#payment" className="hover:text-white">Payment Policy</Link></li>
+              <li><Link href="/policies#cancellation" className="hover:text-white">Cancellation Policy</Link></li>
+              <li><Link href="/policies#privacy" className="hover:text-white">Privacy Policy</Link></li>
+              <li><Link href="/policies#terms" className="hover:text-white">Terms &amp; Conditions</Link></li>
             </ul>
           </div>
           <div>

@@ -4,7 +4,7 @@ import { useEffect, useState } from 'react';
 import { useRouter } from 'next/navigation';
 import { calculateDiscountPercent, formatINR } from '@indiabizz/business-logic';
 import type { Product } from '@indiabizz/shared-types';
-import { addToGuestCart, recordRecentlyViewed } from '@customer/lib/guest-cart';
+import { addToGuestCart, getGuestWishlist, recordRecentlyViewed, toggleGuestWishlist } from '@customer/lib/guest-cart';
 import { Check, Heart, Maximize2, Share2, Shield, ShoppingCart, Truck, X, Zap } from 'lucide-react';
 import { getBrowserSupabaseClient } from '@/lib/supabase/browser';
 import { ProductCard } from './ProductCard';
@@ -135,6 +135,15 @@ export function ProductDetailView({
     }
   }
 
+  useEffect(() => {
+    try {
+      const guest = getGuestWishlist();
+      if (guest.some((g) => g.product_id === product.id)) setWishlisted(true);
+    } catch {
+      // ignore
+    }
+  }, [product.id]);
+
   async function handleWishlist() {
     setBusy(true);
     setFeedback(null);
@@ -142,20 +151,29 @@ export function ProductDetailView({
       const supabase = getBrowserSupabaseClient();
       const { data: { user } } = await supabase.auth.getUser();
       if (!user) {
-        router.push(`/login?next=${encodeURIComponent(`/products/${product.slug}`)}`);
+        const res = toggleGuestWishlist(product.id, selectedVariant?.id ?? null);
+        setWishlisted(res.added);
+        setFeedback({ type: 'ok', msg: res.added ? 'Saved to your wishlist on this device.' : 'Removed from your wishlist.' });
         return;
       }
-      const { error } = await supabase.from('wishlists').upsert(
-        {
-          user_id: user.id,
-          product_id: product.id,
-          variant_id: selectedVariant?.id ?? null,
-        },
-        { onConflict: 'user_id,product_id' }
-      );
-      if (error) throw error;
-      setWishlisted(true);
-      setFeedback({ type: 'ok', msg: 'Saved to your wishlist.' });
+      if (wishlisted) {
+        const { error } = await supabase.from('wishlists').delete().eq('user_id', user.id).eq('product_id', product.id);
+        if (error) throw error;
+        setWishlisted(false);
+        setFeedback({ type: 'ok', msg: 'Removed from your wishlist.' });
+      } else {
+        const { error } = await supabase.from('wishlists').upsert(
+          {
+            user_id: user.id,
+            product_id: product.id,
+            variant_id: selectedVariant?.id ?? null,
+          },
+          { onConflict: 'user_id,product_id' }
+        );
+        if (error) throw error;
+        setWishlisted(true);
+        setFeedback({ type: 'ok', msg: 'Saved to your wishlist.' });
+      }
     } catch (err) {
       setFeedback({ type: 'err', msg: err instanceof Error ? err.message : 'Wishlist update failed.' });
     } finally {

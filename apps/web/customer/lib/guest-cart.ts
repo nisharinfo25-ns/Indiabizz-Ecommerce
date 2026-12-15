@@ -1,4 +1,4 @@
-import type { SupabaseClient } from '@supabase/supabase-js';
+﻿import type { SupabaseClient } from '@supabase/supabase-js';
 
 export interface GuestCartItem {
   variant_id: string;
@@ -6,6 +6,7 @@ export interface GuestCartItem {
 }
 
 const GUEST_CART_KEY = 'indiabizz_guest_cart';
+const GUEST_WISHLIST_KEY = 'indiabizz_guest_wishlist';
 const RECENT_KEY = 'indiabizz_recently_viewed';
 
 export function getGuestCart(): GuestCartItem[] {
@@ -72,6 +73,73 @@ export async function mergeGuestCartToDatabase(supabase: SupabaseClient, userId:
     }
   }
   clearGuestCart();
+}
+
+export interface GuestWishlistItem {
+  product_id: string;
+  variant_id?: string | null;
+}
+
+export function getGuestWishlist(): GuestWishlistItem[] {
+  if (typeof window === 'undefined') return [];
+  try {
+    const raw = localStorage.getItem(GUEST_WISHLIST_KEY);
+    if (!raw) return [];
+    const parsed = JSON.parse(raw);
+    return Array.isArray(parsed) ? parsed.filter((x) => x && typeof x.product_id === 'string') : [];
+  } catch {
+    return [];
+  }
+}
+
+export function toggleGuestWishlist(productId: string, variantId?: string | null): { items: GuestWishlistItem[]; added: boolean } {
+  const cur = getGuestWishlist();
+  const idx = cur.findIndex((i) => i.product_id === productId);
+  let added = false;
+  if (idx >= 0) {
+    cur.splice(idx, 1);
+  } else {
+    cur.unshift({ product_id: productId, variant_id: variantId ?? null });
+    added = true;
+  }
+  localStorage.setItem(GUEST_WISHLIST_KEY, JSON.stringify(cur.slice(0, 100)));
+  window.dispatchEvent(new Event('indiabizz:wishlist-updated'));
+  return { items: cur, added };
+}
+
+export function removeGuestWishlist(productId: string): GuestWishlistItem[] {
+  const cur = getGuestWishlist().filter((i) => i.product_id !== productId);
+  localStorage.setItem(GUEST_WISHLIST_KEY, JSON.stringify(cur));
+  window.dispatchEvent(new Event('indiabizz:wishlist-updated'));
+  return cur;
+}
+
+export function clearGuestWishlist(): void {
+  if (typeof window === 'undefined') return;
+  localStorage.removeItem(GUEST_WISHLIST_KEY);
+  window.dispatchEvent(new Event('indiabizz:wishlist-updated'));
+}
+
+export async function mergeGuestWishlistToDatabase(supabase: SupabaseClient, userId: string): Promise<void> {
+  const guest = getGuestWishlist();
+  if (guest.length === 0) return;
+  for (const item of guest) {
+    // Prevent duplicates (unique on user_id, product_id).
+    const { data: existing } = await supabase
+      .from('wishlists')
+      .select('id')
+      .eq('user_id', userId)
+      .eq('product_id', item.product_id)
+      .maybeSingle();
+    if (!existing) {
+      await supabase.from('wishlists').insert({
+        user_id: userId,
+        product_id: item.product_id,
+        variant_id: item.variant_id ?? null,
+      });
+    }
+  }
+  clearGuestWishlist();
 }
 
 export interface RecentProductSnap {

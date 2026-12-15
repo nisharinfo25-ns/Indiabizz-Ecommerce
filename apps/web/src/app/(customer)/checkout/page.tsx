@@ -158,9 +158,17 @@ function CheckoutInner() {
     setSubmitting(true);
 
     try {
+      const supabase = getBrowserSupabaseClient();
+      const {
+        data: { session },
+      } = await supabase.auth.getSession();
+
       const res = await fetch('/api/orders', {
         method: 'POST',
-        headers: { 'Content-Type': 'application/json' },
+        headers: {
+          'Content-Type': 'application/json',
+          ...(session?.access_token ? { Authorization: `Bearer ${session.access_token}` } : {}),
+        },
         body: JSON.stringify({
           idempotencyKey,
           items: lines.map((l) => ({ variant_id: l.variant_id, quantity: l.quantity })),
@@ -170,8 +178,16 @@ function CheckoutInner() {
           clearCart: !buyNowVariant,
         }),
       });
-      const json = await res.json();
-      if (!res.ok) throw new Error(json.error || 'Could not place order.');
+      const contentType = res.headers.get('content-type') || '';
+      const json = contentType.includes('application/json') ? await res.json().catch(() => null) : null;
+      if (!res.ok) {
+        throw new Error(
+          json?.error || json?.message || `Unable to place order (HTTP ${res.status}). Please try again.`
+        );
+      }
+      if (!json?.order?.id) {
+        throw new Error('Order response was incomplete. Please check My Orders before retrying.');
+      }
 
       window.dispatchEvent(new Event('indiabizz:cart-updated'));
       router.push(`/order-success/${json.order.id}`);
