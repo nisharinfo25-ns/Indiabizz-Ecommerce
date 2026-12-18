@@ -24,6 +24,10 @@ const ERROR_MESSAGES: Record<string, string> = {
 };
 
 export function toUserFriendlyError(err: unknown): { message: string; status: number } {
+  const code =
+    typeof err === 'object' && err !== null && 'code' in err && typeof (err as { code?: unknown }).code === 'string'
+      ? (err as { code: string }).code
+      : '';
   const raw =
     err instanceof Error
       ? err.message
@@ -33,6 +37,7 @@ export function toUserFriendlyError(err: unknown): { message: string; status: nu
           typeof (err as { message: unknown }).message === 'string'
         ? (err as { message: string }).message
         : String(err);
+  const rawWithCode = code ? `${raw} [pgcode:${code}]` : raw;
 
   if (raw.startsWith('INSUFFICIENT_STOCK:')) {
     const sku = raw.split(':')[1] || '';
@@ -69,6 +74,9 @@ export function toUserFriendlyError(err: unknown): { message: string; status: nu
   if (raw.toLowerCase().includes('invalid input syntax for type uuid')) {
     return { message: 'Some order details were invalid. Please refresh and try again.', status: 400 };
   }
+  if (code === '55000' || raw.toLowerCase().includes('is not assigned yet') || rawWithCode.includes('55000')) {
+    return { message: 'Checkout service needs a database update (coupon fix migration pending). Please apply the latest Supabase migration and retry.', status: 500 };
+  }
   if (raw.toLowerCase().includes('null value in column')) {
     return { message: 'Some required order details were missing. Please review your details and try again.', status: 400 };
   }
@@ -83,6 +91,6 @@ export function toUserFriendlyError(err: unknown): { message: string; status: nu
   }
 
   // Never leak raw SQL or internal stack traces to end users
-  console.error('[INDIABIZZ API Error]', raw);
+  console.error('[INDIABIZZ API Error]', rawWithCode);
   return { message: 'Unable to place the order right now. Please verify your details and try again. If this continues, contact support with request ID.', status: 400 };
 }

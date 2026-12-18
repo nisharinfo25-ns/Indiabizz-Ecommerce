@@ -1,4 +1,4 @@
--- ============================================================================
+﻿-- ============================================================================
 -- INDIABIZZ E-COMMERCE PLATFORM - 0007: Unified Platform, Bulk Import & Inventory Enhancements
 -- Purely additive, safe migration (never drops existing tables or records).
 -- ============================================================================
@@ -129,7 +129,7 @@ DECLARE
   v_total_paise bigint := 0;
   v_line_total bigint;
   v_line_tax bigint;
-  v_coupon RECORD;
+  v_coupon public.coupons%ROWTYPE;
   v_user_redemptions integer;
   v_store RECORD;
   v_order_number text;
@@ -208,7 +208,7 @@ BEGIN
       AND (expires_at IS NULL OR expires_at >= now())
     FOR UPDATE;
 
-    IF NOT FOUND THEN
+    IF NOT FOUND OR v_coupon.id IS NULL THEN
       RAISE EXCEPTION 'INVALID_OR_EXPIRED_COUPON';
     END IF;
     IF v_subtotal_paise < v_coupon.min_order_paise THEN
@@ -603,3 +603,4 @@ AS $$
   ORDER BY p.created_at DESC
   LIMIT 500;
 $$;
+
