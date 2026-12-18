@@ -72,8 +72,17 @@ export function toUserFriendlyError(err: unknown): { message: string; status: nu
   if (raw.toLowerCase().includes('null value in column')) {
     return { message: 'Some required order details were missing. Please review your details and try again.', status: 400 };
   }
+  if (raw.includes('order_number_seq') || (raw.toLowerCase().includes('relation') && raw.toLowerCase().includes('does not exist'))) {
+    return { message: 'Order setup is incomplete on the server (database migration missing). Please apply the latest Supabase migrations and try again.', status: 500 };
+  }
+  if (raw.toLowerCase().includes('column') && raw.toLowerCase().includes('does not exist')) {
+    return { message: 'Order setup is incomplete on the server (database schema update missing). Please apply the latest Supabase migrations and try again.', status: 500 };
+  }
+  if (raw.toLowerCase().includes('function') && raw.toLowerCase().includes('does not exist')) {
+    return { message: 'Order service is not fully configured on the server (database function missing). Please apply the latest Supabase migrations and try again.', status: 500 };
+  }
 
   // Never leak raw SQL or internal stack traces to end users
   console.error('[INDIABIZZ API Error]', raw);
-  return { message: 'Unable to place the order right now. Please verify your details and try again.', status: 400 };
+  return { message: 'Unable to place the order right now. Please verify your details and try again. If this continues, contact support with request ID.', status: 400 };
 }

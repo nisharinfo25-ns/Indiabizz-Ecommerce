@@ -181,9 +181,9 @@ function CheckoutInner() {
       const contentType = res.headers.get('content-type') || '';
       const json = contentType.includes('application/json') ? await res.json().catch(() => null) : null;
       if (!res.ok) {
-        throw new Error(
-          json?.error || json?.message || `Unable to place order (HTTP ${res.status}). Please try again.`
-        );
+        const msg = json?.error || json?.message || `Unable to place order (HTTP ${res.status}). Please try again.`;
+        const rid = json?.requestId ? ` (Ref: ${String(json.requestId).slice(0, 8)})` : '';
+        throw new Error(msg + rid);
       }
       if (!json?.order?.id) {
         throw new Error('Order response was incomplete. Please check My Orders before retrying.');
