@@ -3,7 +3,7 @@ import { IndiabizzApiClient } from '@indiabizz/api-client';
 import { ProductCard } from '@customer/components/ProductCard';
 import { RecentlyViewedShelf } from '@customer/components/RecentlyViewedShelf';
 import { getServerSupabaseClient, isServerSupabaseConfigured } from '@/lib/supabase/server';
-import { ArrowRight, ShieldCheck, Truck, Wallet } from 'lucide-react';
+import { ArrowRight } from 'lucide-react';
 import type { Banner, Category, Product, StoreSettings } from '@indiabizz/shared-types';
 
 export const dynamic = 'force-dynamic';
@@ -13,6 +13,23 @@ function minSellingPricePaise(p: Product): number {
     .filter((v) => v.is_active && !v.is_archived)
     .map((v) => v.selling_price_paise);
   return prices.length ? Math.min(...prices) : Number.MAX_SAFE_INTEGER;
+}
+
+function Section({ title, href, items }: { title: string; href: string; items: Product[] }) {
+  if (items.length === 0) return null;
+  return (
+    <section className="space-y-3">
+      <div className="flex items-center justify-between gap-3">
+        <h2 className="text-lg font-semibold tracking-tight text-white sm:text-xl">{title}</h2>
+        <Link href={href} className="inline-flex items-center gap-1 text-xs font-medium text-ibz-gold hover:underline sm:text-sm">
+          View all <ArrowRight className="h-3.5 w-3.5" />
+        </Link>
+      </div>
+      <div className="grid grid-cols-2 gap-3 sm:grid-cols-3 lg:grid-cols-4 xl:grid-cols-5">
+        {items.map((product) => <ProductCard key={`${title}-${product.id}`} product={product} />)}
+      </div>
+    </section>
+  );
 }
 
 export default async function HomePage() {
@@ -25,20 +42,19 @@ export default async function HomePage() {
   let specialOffers: Product[] = [];
   let allForShelves: Product[] = [];
   let store: StoreSettings | null = null;
-  const configured = isServerSupabaseConfigured();
 
-  if (configured) {
+  if (isServerSupabaseConfigured()) {
     try {
       const supabase = await getServerSupabaseClient();
       const client = new IndiabizzApiClient(supabase);
       const [b, c, f, n, tr, bs, so, all, st] = await Promise.all([
         client.listBanners(false),
         client.listCategories(false),
-        client.listProducts({ featuredOnly: true, pageSize: 8 }),
-        client.listProducts({ newArrivalsOnly: true, pageSize: 8 }),
-        client.listProducts({ trendingOnly: true, pageSize: 8 }),
-        client.listProducts({ bestSellersOnly: true, pageSize: 8 }),
-        client.listProducts({ specialOffersOnly: true, pageSize: 8 }),
+        client.listProducts({ featuredOnly: true, pageSize: 10 }),
+        client.listProducts({ newArrivalsOnly: true, pageSize: 10 }),
+        client.listProducts({ trendingOnly: true, pageSize: 10 }),
+        client.listProducts({ bestSellersOnly: true, pageSize: 10 }),
+        client.listProducts({ specialOffersOnly: true, pageSize: 10 }),
         client.listProducts({ pageSize: 24, sort: 'newest' }),
         client.getStoreSettings(),
       ]);
@@ -52,176 +68,90 @@ export default async function HomePage() {
       allForShelves = all.items;
       store = st;
     } catch {
-      // Clean unpopulated state
+      // Keep storefront usable even if a section query fails.
     }
   }
 
-  const rootCategories = categories.filter((c) => !c.parent_id);
-  const heroBanner = banners[0];
-  const under499 = allForShelves.filter((p) => minSellingPricePaise(p) <= 49900).slice(0, 8);
-  const under999 = allForShelves.filter((p) => minSellingPricePaise(p) <= 99900).slice(0, 8);
-  const recommended = (featured.length > 0 ? featured : trending.length > 0 ? trending : newArrivals).slice(0, 8);
-  const dealOfDay = specialOffers[0] ?? featured[0] ?? null;
-
+  const rootCategories = categories.filter((c) => !c.parent_id && c.is_active);
+  const firstProducts = (featured.length > 0 ? featured : allForShelves).slice(0, 10);
+  const under499 = allForShelves.filter((p) => minSellingPricePaise(p) <= 49900).slice(0, 10);
+  const under999 = allForShelves.filter((p) => minSellingPricePaise(p) <= 99900).slice(0, 10);
   const byCategoryName = (name: string) => {
     const cat = categories.find((c) => c.name.toLowerCase().includes(name.toLowerCase()));
     if (!cat) return [] as Product[];
-    return allForShelves.filter((p) => p.category_id === cat.id || p.subcategory_id === cat.id).slice(0, 8);
+    return allForShelves.filter((p) => p.category_id === cat.id || p.subcategory_id === cat.id).slice(0, 10);
   };
-  const featuredWatches = byCategoryName('watch');
-  const featuredShoes = byCategoryName('shoe');
-  const featuredSandals = byCategoryName('sandal').length ? byCategoryName('sandal') : byCategoryName('slipper');
+  const watches = byCategoryName('watch');
+  const shoes = byCategoryName('shoe');
+  const sandals = [...byCategoryName('sandal'), ...byCategoryName('slipper')].filter((p, i, arr) => arr.findIndex(x => x.id === p.id) === i).slice(0, 10);
+  const heroBanner = banners.find((b) => b.is_active) ?? null;
 
   return (
-    <div className="space-y-12">
-      <section className="overflow-hidden rounded-2xl border border-ibz-border bg-ibz-secondary">
-        {heroBanner ? (
-          <div className="grid items-center gap-6 p-6 md:grid-cols-2 md:p-10">
-            <div className="space-y-4">
-              <span className="inline-block rounded-full border border-ibz-gold/40 bg-ibz-gold/10 px-3 py-1 text-xs font-semibold uppercase tracking-wider text-ibz-gold">
-                Official Store
-              </span>
-              <h1 className="text-3xl font-bold tracking-tight text-white sm:text-4xl">{heroBanner.title}</h1>
-              {heroBanner.subtitle && <p className="text-sm text-ibz-muted sm:text-base">{heroBanner.subtitle}</p>}
-              <div className="pt-2">
-                <Link href={heroBanner.target_url || '/products'} className="inline-flex items-center gap-2 rounded-lg bg-ibz-gold px-5 py-2.5 text-sm font-semibold text-black hover:bg-ibz-gold-light">
-                  {heroBanner.cta_label || 'Shop Now'} <ArrowRight className="h-4 w-4" />
-                </Link>
-              </div>
-            </div>
-            <div className="overflow-hidden rounded-xl border border-ibz-border bg-ibz-card">
-              <img src={heroBanner.image_url} alt={heroBanner.title} className="h-64 w-full object-cover md:h-80" />
-            </div>
-          </div>
-        ) : (
-          <div className="grid items-center gap-6 p-6 md:grid-cols-2 md:p-10">
-            <div className="space-y-4">
-              <span className="inline-block rounded-full border border-ibz-gold/40 bg-ibz-gold/10 px-3 py-1 text-xs font-semibold uppercase tracking-wider text-ibz-gold">
-                INDIABIZZ Direct
-              </span>
-              <h1 className="text-3xl font-bold tracking-tight text-white sm:text-4xl">
-                Premium products. Trusted manual verification.
-              </h1>
-              <p className="text-sm text-ibz-muted sm:text-base">
-                Shop watches, shoes, sandals and more. Place your order first, then pay securely via manual UPI after seller confirmation.
-              </p>
-              <div className="flex flex-wrap gap-3 pt-2">
-                <Link href="/products" className="inline-flex items-center gap-2 rounded-lg bg-ibz-gold px-5 py-2.5 text-sm font-semibold text-black hover:bg-ibz-gold-light">
-                  Explore Catalog <ArrowRight className="h-4 w-4" />
-                </Link>
-                <Link href="/categories" className="inline-flex items-center gap-2 rounded-lg border border-ibz-border bg-ibz-card px-5 py-2.5 text-sm font-semibold text-white hover:border-ibz-gold">
-                  Browse Categories
-                </Link>
-              </div>
-            </div>
-            <div className="flex items-center justify-center rounded-xl border border-ibz-border bg-ibz-bg p-10">
-              <img src="/brand/logo.png" alt="INDIABIZZ" className="max-h-40 w-auto object-contain" />
-            </div>
-          </div>
-        )}
-      </section>
-
-      {banners.length > 1 && (
-        <section className="flex gap-4 overflow-x-auto pb-1">
-          {banners.slice(1).map((b) => (
-            <Link key={b.id} href={b.target_url || '/products'} className="group flex min-w-[280px] flex-1 items-center justify-between gap-4 rounded-xl border border-ibz-border bg-ibz-card p-5 hover:border-ibz-gold/60">
-              <div>
-                <h2 className="text-base font-bold text-white group-hover:text-ibz-gold">{b.title}</h2>
-                {b.subtitle && <p className="mt-1 text-xs text-ibz-muted">{b.subtitle}</p>}
-                <span className="mt-3 inline-flex items-center gap-1 text-xs font-semibold text-ibz-gold">{b.cta_label || 'View Offer'} <ArrowRight className="h-3.5 w-3.5" /></span>
-              </div>
-              <img src={b.image_url} alt={b.title} className="h-20 w-28 rounded-lg object-cover" />
+    <div className="space-y-8 sm:space-y-10">
+      {/* Compact category strip (product-first) */}
+      <section className="space-y-3">
+        <div className="flex items-center justify-between gap-3">
+          <h2 className="text-base font-semibold text-white sm:text-lg">Shop by Category</h2>
+          <Link href="/categories" className="text-xs font-medium text-ibz-gold hover:underline sm:text-sm">All categories</Link>
+        </div>
+        <div className="flex gap-3 overflow-x-auto pb-1 [scrollbar-width:thin]">
+          <Link href="/products" className="flex min-w-[84px] flex-col items-center rounded-xl border border-ibz-gold/40 bg-ibz-gold/10 px-3 py-3 text-center hover:border-ibz-gold">
+            <div className="flex h-12 w-12 items-center justify-center rounded-full bg-ibz-gold text-sm font-bold text-black">All</div>
+            <span className="mt-2 text-[11px] font-medium text-white">All Products</span>
+          </Link>
+          {rootCategories.map((cat) => (
+            <Link key={cat.id} href={`/products?category=${encodeURIComponent(cat.id)}`} className="flex min-w-[84px] flex-col items-center rounded-xl border border-ibz-border bg-ibz-card px-3 py-3 text-center hover:border-ibz-gold/70">
+              {cat.image_url ? (
+                <img src={cat.image_url} alt={cat.name} loading="lazy" className="h-12 w-12 rounded-full object-cover bg-ibz-secondary" />
+              ) : (
+                <div className="flex h-12 w-12 items-center justify-center rounded-full bg-ibz-secondary text-xs font-bold text-ibz-gold">{cat.name.slice(0, 2).toUpperCase()}</div>
+              )}
+              <span className="mt-2 line-clamp-1 text-[11px] font-medium text-ibz-muted">{cat.name}</span>
             </Link>
           ))}
-        </section>
-      )}
-
-      <section className="grid gap-4 sm:grid-cols-3">
-        <div className="flex items-start gap-3 rounded-xl border border-ibz-border bg-ibz-card p-4">
-          <ShieldCheck className="mt-0.5 h-5 w-5 shrink-0 text-ibz-gold" />
-          <div><h3 className="text-sm font-semibold text-white">Seller-Confirmed Orders</h3><p className="mt-0.5 text-xs text-ibz-muted">Stock is verified and reserved before payment is requested.</p></div>
-        </div>
-        <div className="flex items-start gap-3 rounded-xl border border-ibz-border bg-ibz-card p-4">
-          <Wallet className="mt-0.5 h-5 w-5 shrink-0 text-ibz-gold" />
-          <div><h3 className="text-sm font-semibold text-white">Manual UPI Verification</h3><p className="mt-0.5 text-xs text-ibz-muted">Pay directly via UPI only after seller confirmation. No auto-debit.</p></div>
-        </div>
-        <div className="flex items-start gap-3 rounded-xl border border-ibz-border bg-ibz-card p-4">
-          <Truck className="mt-0.5 h-5 w-5 shrink-0 text-ibz-gold" />
-          <div><h3 className="text-sm font-semibold text-white">Tracked Dispatch</h3><p className="mt-0.5 text-xs text-ibz-muted">Manual courier tracking and photo-backed delivery confirmation.</p></div>
         </div>
       </section>
 
-      {dealOfDay && (
-        <section className="rounded-2xl border border-ibz-gold/30 bg-gradient-to-r from-ibz-card to-ibz-secondary p-6">
-          <div className="flex flex-col gap-4 md:flex-row md:items-center md:justify-between">
-            <div>
-              <p className="text-xs font-semibold uppercase tracking-wider text-ibz-gold">Deal of the Day</p>
-              <h2 className="mt-1 text-2xl font-bold text-white">{dealOfDay.name}</h2>
-              <p className="mt-1 text-sm text-ibz-muted">{dealOfDay.brand} • Limited stock available</p>
-              <Link href={`/products/${dealOfDay.slug}`} className="mt-4 inline-flex items-center gap-2 rounded-lg bg-ibz-gold px-4 py-2 text-sm font-semibold text-black hover:bg-ibz-gold-light">Shop Deal <ArrowRight className="h-4 w-4" /></Link>
+      {/* Products first */}
+      <Section title="Featured Products" href="/products?featured=1" items={firstProducts} />
+
+      {heroBanner && (
+        <section className="overflow-hidden rounded-2xl border border-ibz-border bg-ibz-card">
+          <Link href={heroBanner.target_url || '/products'} className="grid items-center gap-4 md:grid-cols-[1.2fr_1fr]">
+            <div className="p-5 sm:p-6">
+              <p className="text-xs font-semibold uppercase tracking-wider text-ibz-gold">Special Offer</p>
+              <h2 className="mt-2 text-xl font-bold text-white sm:text-2xl">{heroBanner.title}</h2>
+              {heroBanner.subtitle && <p className="mt-2 text-sm text-ibz-muted">{heroBanner.subtitle}</p>}
+              <span className="mt-4 inline-flex items-center gap-2 rounded-lg bg-ibz-gold px-4 py-2 text-sm font-semibold text-black">
+                {heroBanner.cta_label || 'Shop Now'} <ArrowRight className="h-4 w-4" />
+              </span>
             </div>
-            {dealOfDay.images?.[0]?.public_url && <img src={dealOfDay.images[0].public_url} alt={dealOfDay.name} className="h-44 w-full max-w-xs rounded-xl object-cover md:h-52" />}
-          </div>
+            <img src={heroBanner.image_url} alt={heroBanner.title} loading="lazy" className="h-44 w-full object-cover md:h-56" />
+          </Link>
         </section>
       )}
 
-      <section className="space-y-4">
-        <div className="flex items-center justify-between">
-          <h2 className="text-xl font-bold text-white">Shop by Category</h2>
-          <Link href="/categories" className="text-sm font-medium text-ibz-gold hover:underline">View All</Link>
-        </div>
-        {rootCategories.length > 0 ? (
-          <div className="grid grid-cols-2 gap-3 sm:grid-cols-3 md:grid-cols-4 lg:grid-cols-6">
-            {rootCategories.slice(0, 12).map((cat) => (
-              <Link key={cat.id} href={`/products?category=${encodeURIComponent(cat.id)}`} className="group rounded-xl border border-ibz-border bg-ibz-card p-4 text-center hover:border-ibz-gold">
-                {cat.image_url ? (
-                  <img src={cat.image_url} alt={cat.name} className="mx-auto h-16 w-16 rounded-lg object-cover" />
-                ) : (
-                  <div className="mx-auto flex h-16 w-16 items-center justify-center rounded-lg bg-ibz-secondary text-lg font-bold text-ibz-gold">{cat.name.slice(0, 2).toUpperCase()}</div>
-                )}
-                <p className="mt-2.5 text-sm font-semibold text-white group-hover:text-ibz-gold">{cat.name}</p>
-              </Link>
-            ))}
-          </div>
-        ) : (
-          <div className="rounded-xl border border-ibz-border bg-ibz-card p-6 text-center text-sm text-ibz-muted">Categories managed from the Seller Portal will appear here automatically.</div>
-        )}
-      </section>
-
-      {[
-        { title: 'Trending Products', items: trending, href: '/products?sort=popular' },
-        { title: 'Best Selling Products', items: bestSellers, href: '/products?bestsellers=1' },
-        { title: 'New Arrivals', items: newArrivals, href: '/products?new=1' },
-        { title: 'Products Under ₹499', items: under499, href: '/products?maxPrice=499' },
-        { title: 'Products Under ₹999', items: under999, href: '/products?maxPrice=999' },
-        { title: 'Featured Watches', items: featuredWatches, href: '/products?q=watch' },
-        { title: 'Featured Shoes', items: featuredShoes, href: '/products?q=shoe' },
-        { title: 'Featured Sandals & Slippers', items: featuredSandals, href: '/products?q=sandal' },
-        { title: 'Recommended Products', items: recommended, href: '/products?featured=1' },
-        { title: 'Special Offers', items: specialOffers, href: '/products?offers=1' },
-      ].map((shelf) =>
-        shelf.items.length > 0 ? (
-          <section key={shelf.title} className="space-y-4">
-            <div className="flex items-center justify-between">
-              <h2 className="text-xl font-bold text-white">{shelf.title}</h2>
-              <Link href={shelf.href} className="text-sm font-medium text-ibz-gold hover:underline">View More</Link>
-            </div>
-            <div className="grid grid-cols-2 gap-4 sm:grid-cols-3 lg:grid-cols-4">
-              {shelf.items.map((product) => <ProductCard key={`${shelf.title}-${product.id}`} product={product} />)}
-            </div>
-          </section>
-        ) : null
-      )}
+      <Section title="Trending Products" href="/products?sort=popular" items={trending} />
+      <Section title="New Arrivals" href="/products?new=1" items={newArrivals} />
+      <Section title="Best Sellers" href="/products?bestsellers=1" items={bestSellers} />
+      <Section title="Products Under ₹499" href="/products?maxPrice=499" items={under499} />
+      <Section title="Products Under ₹999" href="/products?maxPrice=999" items={under999} />
+      <Section title="Watches Collection" href="/products?q=watch" items={watches} />
+      <Section title="Shoes Collection" href="/products?q=shoe" items={shoes} />
+      <Section title="Sandals & Slippers" href="/products?q=sandal" items={sandals} />
+      <Section title="Special Offers" href="/products?offers=1" items={specialOffers} />
 
       <RecentlyViewedShelf />
 
-      <section className="rounded-2xl border border-ibz-border bg-ibz-card p-6">
-        <div className="flex flex-col justify-between gap-4 sm:flex-row sm:items-center">
+      <section className="rounded-xl border border-ibz-border bg-ibz-card p-4 sm:p-5">
+        <div className="flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between">
           <div>
-            <h2 className="text-lg font-bold text-white">Customer Support</h2>
-            <p className="mt-1 text-sm text-ibz-muted">{store?.support_info || 'Reach our support team for order queries, payment verification help, or policy information.'}</p>
+            <h2 className="text-base font-semibold text-white">Need help with an order?</h2>
+            <p className="mt-1 text-sm text-ibz-muted">{store?.support_info || 'Contact our support team for order, payment, or delivery assistance.'}</p>
           </div>
-          <Link href="/support" className="shrink-0 rounded-lg border border-ibz-gold bg-ibz-gold/10 px-4 py-2 text-sm font-semibold text-ibz-gold hover:bg-ibz-gold hover:text-black">Contact Support</Link>
+          <Link href="/support" className="inline-flex w-fit items-center rounded-lg border border-ibz-gold/50 px-4 py-2 text-sm font-medium text-ibz-gold hover:bg-ibz-gold hover:text-black">
+            Contact Support
+          </Link>
         </div>
       </section>
     </div>

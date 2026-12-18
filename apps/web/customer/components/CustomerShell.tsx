@@ -108,7 +108,7 @@ export function CustomerShell({
     <div className="flex min-h-screen flex-col bg-ibz-bg text-ibz-text">
       {/* Header */}
       <header className="sticky top-0 z-40 border-b border-ibz-border bg-ibz-secondary/95 backdrop-blur">
-        <div className="mx-auto flex max-w-7xl items-center justify-between gap-3 px-4 py-3">
+        <div className="mx-auto flex max-w-7xl items-center justify-between gap-2 px-3 py-2 sm:px-4 sm:py-2.5">
           <div className="flex items-center gap-2">
             <button
               type="button"
@@ -119,7 +119,7 @@ export function CustomerShell({
               <Menu className="h-4 w-4" />
             </button>
             <Link href="/" className="flex shrink-0 items-center gap-2" aria-label="INDIABIZZ Home">
-              <img src="/brand/logo.png" alt="INDIABIZZ" className="h-9 w-auto object-contain sm:h-10" />
+              <img src="/brand/logo.png" alt="INDIABIZZ" className="h-8 w-auto object-contain sm:h-9" />
             </Link>
           </div>
 
@@ -130,7 +130,7 @@ export function CustomerShell({
                 type="search"
                 value={searchQuery}
                 onChange={(e) => setSearchQuery(e.target.value)}
-                placeholder="Search by product, SKU, brand, category..."
+                placeholder="Search products, brands, categories..."
                 aria-label="Search products"
                 className="w-full rounded-lg border border-ibz-border bg-ibz-card py-2 pl-9 pr-4 text-sm text-white placeholder:text-ibz-muted focus:border-ibz-gold focus:outline-none"
               />
@@ -219,7 +219,7 @@ export function CustomerShell({
               type="search"
               value={searchQuery}
               onChange={(e) => setSearchQuery(e.target.value)}
-              placeholder="Search products, SKU, brands..."
+              placeholder="Search for products..."
               aria-label="Search products mobile"
               className="w-full rounded-lg border border-ibz-border bg-ibz-card py-1.5 pl-9 pr-3 text-sm text-white placeholder:text-ibz-muted focus:border-ibz-gold focus:outline-none"
             />
@@ -288,7 +288,7 @@ export function CustomerShell({
       )}
 
       {/* Main Content */}
-      <main className="mx-auto w-full max-w-7xl flex-1 px-4 py-6 pb-24 md:pb-10">{children}</main>
+      <main className="mx-auto w-full max-w-7xl flex-1 px-3 py-4 pb-24 sm:px-4 sm:py-5 md:pb-8">{children}</main>
 
       {/* Footer */}
       <footer className="border-t border-ibz-border bg-ibz-secondary pb-20 md:pb-8">
@@ -345,6 +345,7 @@ export function CustomerShell({
       </footer>
 
       {/* Mobile Bottom Navigation */}
+      {!pathname.startsWith('/checkout') && !pathname.startsWith('/order-success') && (
       <nav
         aria-label="Mobile Bottom Navigation"
         className="fixed bottom-0 left-0 right-0 z-40 grid grid-cols-5 border-t border-ibz-border bg-ibz-secondary/95 backdrop-blur md:hidden"
@@ -352,8 +353,8 @@ export function CustomerShell({
         {[
           { href: '/', label: 'Home', icon: Home },
           { href: '/categories', label: 'Categories', icon: LayoutGrid },
+          { href: '/wishlist', label: 'Wishlist', icon: Heart },
           { href: '/cart', label: 'Cart', icon: ShoppingCart, badge: cartCount },
-          { href: '/orders', label: 'My Orders', icon: Package },
           { href: isLoggedIn ? '/account/profile' : '/login', label: 'Account', icon: User },
         ].map((item) => {
           const Icon = item.icon;
@@ -377,6 +378,7 @@ export function CustomerShell({
           );
         })}
       </nav>
+      )}
     </div>
   );
 }

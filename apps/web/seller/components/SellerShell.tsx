@@ -28,6 +28,7 @@ import {
   Truck,
   Users,
   X,
+  LifeBuoy,
 } from 'lucide-react';
 import { InstallAppButton } from '@customer/components/PwaManager';
 import { getBrowserSupabaseClient, isSupabaseConfigured } from '@/lib/supabase/browser';
@@ -45,6 +46,7 @@ const NAV_ITEMS = [
   { href: '/seller/shipments', label: 'Dispatch Management', icon: Truck },
   { href: '/seller/delivery-verification', label: 'Delivery Verification', icon: CheckCircle2 },
   { href: '/seller/customers', label: 'Customers', icon: Users },
+  { href: '/seller/support', label: 'Customer Support', icon: LifeBuoy },
   { href: '/seller/coupons', label: 'Offers and Coupons', icon: Tag },
   { href: '/seller/banners', label: 'Banner Management', icon: ImageIcon },
   { href: '/seller/notifications', label: 'Notifications', icon: Bell },

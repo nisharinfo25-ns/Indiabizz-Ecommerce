@@ -80,6 +80,10 @@ export default function CustomerOrderDetailPage() {
         </div>
       </div>
 
+      <div className="flex flex-wrap gap-3">
+        <a href={'/support?order=' + order.id} className="rounded-lg border border-ibz-border px-3 py-2 text-sm text-ibz-muted hover:border-ibz-gold hover:text-white">Contact Support</a>
+      </div>
+
       {/* Contextual Action Bar */}
       <div className="flex flex-wrap gap-3">
         {order.status === 'AWAITING_PAYMENT' && (

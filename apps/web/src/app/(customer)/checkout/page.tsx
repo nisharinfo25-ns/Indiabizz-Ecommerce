@@ -1,6 +1,7 @@
 'use client';
 
 import { useRouter, useSearchParams } from 'next/navigation';
+import Link from 'next/link';
 import { useEffect, useState, Suspense } from 'react';
 import { calculateCartTotals, formatINR } from '@indiabizz/business-logic';
 import type { Address, Coupon, Product, ProductVariant, StoreSettings } from '@indiabizz/shared-types';
@@ -332,7 +333,7 @@ function CheckoutInner() {
           </div>
         </dl>
 
-        {error && <p className="rounded-lg border border-ibz-error/50 bg-ibz-error/10 p-2.5 text-xs text-red-300">{error}</p>}
+        {error && <div className="rounded-lg border border-ibz-error/50 bg-ibz-error/10 p-2.5 text-xs text-red-300"><p>{error}</p><p className="mt-2 text-red-200/90">Need help? <Link href="/support" className="underline text-ibz-gold">Contact Support</Link></p></div>}
 
         <button
           type="submit"
