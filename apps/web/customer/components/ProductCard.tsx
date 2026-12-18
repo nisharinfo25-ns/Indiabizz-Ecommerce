@@ -10,7 +10,7 @@ import { getGuestWishlist, toggleGuestWishlist } from '@customer/lib/guest-cart'
 
 export function ProductCard({ product }: { product: Product }) {
   const activeVariants = (product.variants ?? []).filter((v) => v.is_active && !v.is_archived);
-  const primaryVariant = activeVariants[0];
+  const primaryVariant = [...activeVariants].sort((a,b)=>a.selling_price_paise-b.selling_price_paise)[0];
   const totalAvailable = activeVariants.reduce((sum, v) => sum + (v.inventory?.available_stock ?? 0), 0);
   const primaryImage = (product.images ?? []).slice().sort((a, b) => a.sort_order - b.sort_order)[0]?.public_url ?? null;
   const discount = primaryVariant ? calculateDiscountPercent(primaryVariant.mrp_paise, primaryVariant.selling_price_paise) : 0;

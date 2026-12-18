@@ -37,7 +37,7 @@ export interface ProductQueryParams {
   inStockOnly?: boolean;
   minPricePaise?: number;
   maxPricePaise?: number;
-  sort?: 'newest' | 'price_asc' | 'price_desc' | 'name_asc' | 'popular' | 'bestsellers';
+  sort?: 'newest' | 'price_asc' | 'price_desc' | 'name_asc' | 'popular' | 'bestsellers' | 'discount_desc';
   featuredOnly?: boolean;
   newArrivalsOnly?: boolean;
   trendingOnly?: boolean;
@@ -182,6 +182,13 @@ export class IndiabizzApiClient {
         const minB = Math.min(...(b.variants ?? []).map((v) => v.selling_price_paise), 0);
         return minB - minA;
       });
+    } else if (params.sort === 'discount_desc') {
+      const disc = (p: Product) => {
+        const v = (p.variants ?? []).filter((x) => x.is_active && !x.is_archived);
+        if (v.length === 0) return 0;
+        return Math.max(...v.map((x) => (x.mrp_paise > 0 ? ((x.mrp_paise - x.selling_price_paise) / x.mrp_paise) * 100 : 0)));
+      };
+      items.sort((a, b) => disc(b) - disc(a) || +new Date(b.created_at) - +new Date(a.created_at));
     }
 
     return { items, total: count ?? items.length };
