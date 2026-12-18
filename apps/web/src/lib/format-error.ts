@@ -5,7 +5,9 @@ const ERROR_MESSAGES: Record<string, string> = {
   FORBIDDEN: 'You are not authorized to access this resource.',
   ORDER_NOT_FOUND: 'Order not found.',
   EMPTY_ORDER_ITEMS: 'Your cart is empty.',
-  INVALID_SHIPPING_ADDRESS: 'Please enter a complete and valid Indian delivery address.',
+  INVALID_SHIPPING_ADDRESS: 'Please enter a complete and valid delivery address (including 6-digit PIN code).',
+  INVALID_ITEM_QUANTITY: 'One or more item quantities are invalid. Please review your cart and try again.',
+  INVALID_IDEMPOTENCY_KEY: 'Unable to start checkout session. Please refresh and try again.',
   PRODUCT_UNAVAILABLE: 'One or more selected products are currently unavailable.',
   INVALID_OR_EXPIRED_COUPON: 'This coupon code is invalid or has expired.',
   COUPON_MIN_ORDER_NOT_MET: 'Order subtotal does not meet the coupon minimum amount.',
@@ -18,6 +20,7 @@ const ERROR_MESSAGES: Record<string, string> = {
   MANUAL_DELIVERY_FIELDS_REQUIRED: 'Verification source, confirmed delivery date, and remarks are required.',
   CANNOT_REDUCE_BELOW_RESERVED_OR_ZERO: 'Stock cannot be reduced below reserved units or zero.',
   PAYMENT_ALREADY_VERIFIED: 'Payment for this order has already been verified.',
+  PROFILE_NOT_FOUND: 'Your account profile is not ready yet. Please sign out and sign in again, then retry.',
 };
 
 export function toUserFriendlyError(err: unknown): { message: string; status: number } {
@@ -57,7 +60,20 @@ export function toUserFriendlyError(err: unknown): { message: string; status: nu
     };
   }
 
+  if (raw.includes('orders_customer_id_fkey') || raw.includes('profiles') && raw.includes('foreign key')) {
+    return { message: 'Your account profile is not ready yet. Please sign out and sign in again, then retry checkout.', status: 400 };
+  }
+  if (raw.toLowerCase().includes('row-level security') || raw.toLowerCase().includes('permission denied')) {
+    return { message: 'You do not have permission to complete this action. Please sign in again and retry.', status: 403 };
+  }
+  if (raw.toLowerCase().includes('invalid input syntax for type uuid')) {
+    return { message: 'Some order details were invalid. Please refresh and try again.', status: 400 };
+  }
+  if (raw.toLowerCase().includes('null value in column')) {
+    return { message: 'Some required order details were missing. Please review your details and try again.', status: 400 };
+  }
+
   // Never leak raw SQL or internal stack traces to end users
   console.error('[INDIABIZZ API Error]', raw);
-  return { message: 'Unable to complete this request. Please verify your inputs and try again.', status: 400 };
+  return { message: 'Unable to place the order right now. Please verify your details and try again.', status: 400 };
 }
